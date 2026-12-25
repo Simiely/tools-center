@@ -1,5 +1,11 @@
 # CHANGELOG.md
 
+## 2026-12-25 · 标注已关闭的接入工具
+
+- 「接入的工具」表：**家庭日历**（`item-expiry-reminder`，app，端口 8134）标注 **已关闭**
+- 「接入的工具」表：**家庭告警推送**（`ntfy-alert`，link）标注 **已关闭**
+- `docs/ports.md`：8134 `family-calendar`、8151 `ntfy-admin` 状态改为「已关闭」，端口按 30 天冷却期规则暂不释放
+
 ## 2026-11-18 · 接入 repo-kit 机器层（link-only）
 
 - `schema/taxonomy.json` + `schema/kit.lock.json`（kit `2.9.0` / 规范 `2.1.4` / `link-only`）+ `tools/repo-kit/check_repo.py`
