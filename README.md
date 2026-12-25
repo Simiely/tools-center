@@ -2,7 +2,7 @@
 
 把你写的各种轻量小工具(积分仪表盘、购书工作台、脚本服务…)以 **"放目录 + 写 `manifest.json`"** 的方式统一挂载到一个入口,统一托管进程,常驻在你的 NAS 上。
 
-> **当前状态:v0.15.0**——AI 接口(MCP 双时代 2025 legacy + 2026-07-28 modern/REST)与 **`static` 静态站点托管**：外部 AI（如 NAS 上的 DeepSeek Harness）用令牌自建展示网页/app 工具，浏览器直接打开。v0.15.0 完成安全/事务/并发加固（工具 id 与路径白名单、部署事务回滚、删除自动备份、参数 Schema 校验、令牌原子写）。详见 [`CHANGELOG.md`](CHANGELOG.md)、[`docs/AI接口.md`](docs/AI接口.md) 与 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)。
+> **当前状态:v0.16.0**——AI 接口(MCP 双时代 2025 legacy + 2026-07-28 modern/REST)与 **`static` 静态站点托管**：外部 AI（如 NAS 上的 DeepSeek Harness）用令牌自建展示网页/app 工具，浏览器直接打开。v0.16.0 收紧管理接口（统一管理员密码门 `X-Admin-Pass`，密码仅内存缓存）、修复 HTTP 内网下「复制令牌」失效、限制只读 AI 令牌读取声明文件/data，并补全端到端测试。详见 [`CHANGELOG.md`](CHANGELOG.md)、[`docs/AI接口.md`](docs/AI接口.md)、[`docs/security.md`](docs/security.md) 与 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)。
 
 ## 核心特性
 
@@ -15,7 +15,7 @@
 - **生命周期控制**:卡片上一键 ⏸ 暂停(不再自动拉起)/ ▶ 恢复 / ↻ 重启;点击卡片直接打开工具
 - **内置存储管理**:顶栏「存储」— 磁盘残留(幽灵目录/无效配置/解除托管)分类可视,勾选批量清理,一键恢复托管
 - **三种添加方式**:网页表单 / zip 上传(自动解压+炸弹防护) / Git 仓库导入;添加防重复提交
-- **数据安全**:内置本地备份 + WebDAV 云同步;管理员密码可选(空 = 无密码,敏感操作仍需确认)
+- **数据安全**:内置本地备份 + WebDAV 云同步;管理员密码可选(空 = 无密码;**设置后所有管理/备份/日志/控制接口统一校验**,前端密码仅内存缓存不落盘)
 - **首页拖拽排序**:分组/卡片随意拖(组间排序、组内排序、跨组拖=改分组),FLIP 平滑动画 + 卡片跟手,顺序自动保存到 `data/ui-order.json`,刷新保持
 - **轻量到底**:Node 零依赖内核、单容器、低资源占用;本机/Docker/NAS 三模式
 

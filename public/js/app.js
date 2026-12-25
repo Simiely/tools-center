@@ -403,13 +403,19 @@ function renderTbList() {
         <span style="font-size:12px;font-weight:500">${esc(ts)}</span>
         <span style="display:flex;gap:8px;align-items:center">
           <span style="font-size:11px;color:var(--text3)">${sizeKB} KB · ${(bk.tools || []).length} 工具</span>
-          <a href="${apiToolBackup.downloadUrl(bk.file)}" download style="font-size:11px;color:var(--brand);text-decoration:none">下载</a>
-          <button class="btn sm danger" onclick="tbDel('${esc(bk.file)}')" title="删除此备份">删除</button>
+          <a href="javascript:void(0)" onclick="tbDownload(this.dataset.file)" data-file="${esc(bk.file)}" style="font-size:11px;color:var(--brand);text-decoration:none">下载</a>
+          <button class="btn sm danger" onclick="tbDel(this.dataset.file)" data-file="${esc(bk.file)}" title="删除此备份">删除</button>
         </span>
       </div>
       <div style="font-size:12px">${toolList}</div>
     </div>`;
   }).join("");
+}
+
+/** 下载备份(需带管理员密码头,由 fetch 取 blob 后触发浏览器下载) */
+async function tbDownload(file) {
+  try { await apiToolBackup.download(file); }
+  catch (e) { toast(e.message); }
 }
 
 /** 删除一个备份(物理删除 zip,不可恢复) */
@@ -465,8 +471,9 @@ async function tbRestoreSelected() {
 /* ---------- 功能开关(v0.11.7):模块入口显隐 + 设置弹窗 ---------- */
 async function loadSettings() {
   try {
-    const j = await apiSettings.get();
-    if (!j.ok) return;
+    // 只读取公开的模块开关用于入口显隐;完整配置(含 PUBLIC_BASE_URL)需管理员密码
+    const j = await apiSettings.getPublic();
+    if (!j || !j.ok) return;
     const m = j.modules || {};
     const hide = (id, off) => { if (off) { const b = document.getElementById(id); if (b) b.style.display = "none"; } };
     hide("btnDisk", m.storage === false);
@@ -555,7 +562,7 @@ async function aiCreateToken() {
     const j = await apiAi.createToken(name, scope);
     window.__aiNewToken = j.token;
     $("aiTokenNew").innerHTML = `<div class="tip" style="border-color:var(--brand)">新令牌（只显示这一次，请立即复制保存）：</div>
-      <div class="chip-preview" id="aiTokenText">${esc(j.token)}</div>
+      <div class="chip-preview" id="aiTokenText" style="user-select:all;-webkit-user-select:all;word-break:break-all">${esc(j.token)}</div>
       <div style="margin-top:6px"><button class="btn sm primary" type="button" onclick="aiCopyToken()">复制令牌</button></div>`;
     $("aiTokName").value = "";
     toast("令牌已生成");
@@ -563,9 +570,44 @@ async function aiCreateToken() {
   } catch (e) { toast(e.message); }
 }
 
+/** 非安全上下文(如 http://192.168.x.x)下 navigator.clipboard 为 undefined,用 textarea + execCommand 回退 */
+function copyTextFallback(text) {
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.setAttribute("readonly", "");
+  ta.style.position = "fixed";
+  ta.style.left = "-9999px";
+  ta.style.top = "0";
+  document.body.appendChild(ta);
+  ta.focus();
+  ta.select();
+  ta.setSelectionRange(0, text.length);
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch {}
+  document.body.removeChild(ta);
+  return ok;
+}
+
 async function aiCopyToken() {
-  try { await navigator.clipboard.writeText(window.__aiNewToken || ""); toast("已复制到剪贴板"); }
-  catch { toast("复制失败，请手动选中复制"); }
+  const text = window.__aiNewToken || "";
+  if (!text) { toast("没有可复制的令牌"); return; }
+  let ok = false;
+  if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+    try { await navigator.clipboard.writeText(text); ok = true; } catch {}
+  }
+  if (!ok) ok = copyTextFallback(text);
+  if (ok) { toast("已复制到剪贴板"); return; }
+  const el = document.getElementById("aiTokenText");
+  if (el) {
+    try {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+    } catch {}
+  }
+  toast("自动复制失败，请手动复制已选中的令牌");
 }
 
 async function aiRevokeToken(id, name) {
@@ -578,13 +620,11 @@ async function saveSettings() {
   const btn = $("settingsSaveBtn"); if (btn.disabled) return;
   const modules = {};
   document.querySelectorAll("#settingsList input[type=checkbox]").forEach(cb => { modules[cb.dataset.key] = cb.checked; });
-  // 密码:已设置则要求输入(auth 关闭时后端免密)
-  let pass = "";
-  try { const s = await apiPass.status(); if (s && s.set) { pass = prompt("保存功能开关需要管理员密码:", ""); if (pass === null) return; } } catch {}
   btn.disabled = true;
   try {
     const pbu = ($("aiPublicBase") && $("aiPublicBase").value || "").trim();
-    const j = await apiSettings.save(modules, pass || "", pbu);
+    // apiSettings.save 内部走 adminJson:使用内存缓存密码或按需提示一次,不再单独弹窗
+    const j = await apiSettings.save(modules, pbu);
     toast("已保存:即时生效");
     closeSettings();
     loadSettings(); // 当前页面立即按新开关刷新入口显隐(v0.11.9 动态生效)

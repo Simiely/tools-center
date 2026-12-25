@@ -1,8 +1,14 @@
 // public/js/api.js - API 封装层:所有 fetch 调用集中于此
 // 统一错误处理:返回 { ok:false, error } 时抛 Error;成功返回 data
+// v0.16.0:管理接口统一走 X-Admin-Pass 请求头;密码只缓存在内存(不写 localStorage/Cookie),刷新清空。
 const $ = (id) => document.getElementById(id);
 
 function toast(m) { const t = $("toast"); t.textContent = m; t.classList.add("show"); setTimeout(() => t.classList.remove("show"), 2400); }
+
+let ADMIN_PASS = ""; // 仅内存缓存,绝不落盘/写 Cookie,防同源静态页借用
+
+function clearAdminPass() { ADMIN_PASS = ""; }
+function setAdminPassCache(p) { ADMIN_PASS = p ? String(p) : ""; }
 
 /** GET JSON;失败返回 null */
 async function getJSON(url) {
@@ -15,37 +21,83 @@ async function postJSON(url, body) {
   return r.json();
 }
 
+/**
+ * 已设置管理员密码时,返回密码(否则返回空串)。用于 import / 上传等仍走 body 的写操作。
+ * 密码缓存在 ADMIN_PASS 内存变量:首次提示一次,后续复用,避免每次操作都弹窗。
+ */
+async function adminPassFor() {
+  if (ADMIN_PASS) return ADMIN_PASS;
+  try {
+    const r = await fetch("/api/admin/pass", { cache: "no-store" });
+    if (!r.ok) return "";
+    const st = await r.json();
+    if (!st || !st.set) return "";
+  } catch { return ""; }
+  const p = window.prompt("此操作需要管理员密码:");
+  if (p === null) throw new Error("已取消(需要管理员密码)");
+  ADMIN_PASS = p.trim();
+  return ADMIN_PASS;
+}
+
+/** 统一管理 JSON 请求:带 X-Admin-Pass 头;403 需要密码且首次时清缓存重提示一次 */
+async function adminJson(url, opts = {}) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const pass = await adminPassFor();
+    const headers = { ...(opts.headers || {}) };
+    if (pass) headers["X-Admin-Pass"] = pass;
+    let r, j;
+    try {
+      r = await fetch(url, { ...opts, headers });
+      j = await r.json();
+    } catch { throw new Error("网络请求失败"); }
+    if (r.status === 403 && j && j.needAuth && attempt === 0) {
+      clearAdminPass();
+      const p = window.prompt((j.error || "需要管理员密码") + "\n请重新输入管理员密码:");
+      if (p === null) throw new Error("已取消(需要管理员密码)");
+      ADMIN_PASS = p.trim();
+      continue;
+    }
+    return j;
+  }
+}
+
 /** 删除工具(需密码) */
 async function apiDeleteTool(id, pass) {
   const j = await (await fetch("/api/tools", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, pass }) })).json();
   if (!j.ok) throw new Error(j.error);
+  if (pass) setAdminPassCache(pass);
   return j;
 }
 
-/** 重启工具 */
+/** 重启工具(需密码) */
 async function apiRestart(id) {
-  const j = await (await fetch("/api/tools/" + id + "/restart", { method: "POST" })).json();
+  const j = await adminJson("/api/tools/" + encodeURIComponent(id) + "/restart", { method: "POST" });
   if (!j.ok) throw new Error(j.error);
   return j;
 }
 
-/** 暂停/恢复工具(暂停 = 停止进程且不自动拉起) */
+/** 暂停/恢复工具(需密码;暂停 = 停止进程且不自动拉起) */
 async function apiPause(id, paused) {
-  const j = await (await fetch("/api/tools/" + id + (paused ? "/pause" : "/resume"), { method: "POST" })).json();
+  const j = await adminJson("/api/tools/" + encodeURIComponent(id) + (paused ? "/pause" : "/resume"), { method: "POST" });
   if (!j.ok) throw new Error(j.error);
   return j;
 }
+
+/** 读取 app 型工具日志(需密码) */
+const apiLogs = {
+  get: (id) => adminJson("/api/logs/" + encodeURIComponent(id) + "?lines=200"),
+};
 
 /** 存储管理:磁盘残留清单 / 清理 / 恢复托管 */
 const apiDisk = {
-  list: () => getJSON("/api/admin/disk"),
+  list: () => adminJson("/api/admin/disk"),
   clean: async (dirs, pass) => {
     const j = await (await fetch("/api/admin/disk/clean", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dirs, pass }) })).json();
     if (!j.ok) throw new Error(j.error);
     return j;
   },
   restore: async (id) => {
-    const j = await (await fetch("/api/admin/disk/restore", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) })).json();
+    const j = await adminJson("/api/admin/disk/restore", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) });
     if (!j.ok) throw new Error(j.error);
     return j;
   },
@@ -61,30 +113,23 @@ async function apiValidate(manifest) {
   return (await fetch("/api/tools/validate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ manifest }) })).json();
 }
 
-/** 创建工具(app/link) */
+/** 创建工具(app/link,需密码) */
 async function apiCreate(spec) {
-  const j = await (await fetch("/api/tools", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(spec) })).json();
+  const j = await adminJson("/api/tools", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(spec) });
   if (!j.ok) throw new Error(j.error);
   return j;
-}
-
-/** 已设置管理员密码时,返回用户输入的密码(否则返回空串)。用于 import / 上传等写操作(2026-08-06 安全加固) */
-async function adminPassFor() {
-  try {
-    const st = await (await fetch("/api/admin/pass", { cache: "no-store" })).json();
-    if (!st.set) return "";
-  } catch { return ""; }
-  const p = window.prompt("此操作需要管理员密码:");
-  if (p === null) throw new Error("已取消(需要管理员密码)");
-  return p.trim();
 }
 
 /** Git 导入工具 */
 /** 导入工具(Git 仓库或 .zip 链接)。v0.11.4 起后端异步任务化:立即返回 taskId,轮询进度,完成返回 {ok,created,tool} */
 let onImportProgress = null; // 进度回调(status/message/progress),由 UI 层设置
 async function apiImport(url, branch, id, confirm) {
-  const pass = await adminPassFor();
-  const j = await postJSON("/api/tools/import", { url, branch: branch || undefined, id: id || undefined, ...(pass ? { pass } : {}), ...(confirm ? { confirm: true } : {}) });
+  // adminJson 自动携带 X-Admin-Pass 头，并在密码错误时清缓存重提示一次
+  const j = await adminJson("/api/tools/import", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ url, branch: branch || undefined, id: id || undefined, ...(confirm ? { confirm: true } : {}) }),
+  });
   if (!j.ok) throw new Error(j.error);
   if (!j.taskId) return j; // 兼容同步返回
   if (onImportProgress) onImportProgress({ status: "queued", message: "任务已创建", progress: 0 });
@@ -93,8 +138,11 @@ async function apiImport(url, branch, id, confirm) {
     await new Promise((r) => setTimeout(r, 1000));
     let s;
     try {
-      s = await (await fetch("/api/tools/import/status/" + j.taskId, { cache: "no-store" })).json();
-    } catch { continue; }
+      s = await adminJson("/api/tools/import/status/" + j.taskId, { cache: "no-store" });
+    } catch (e) {
+      if (e && /已取消/.test(e.message || "")) throw e;
+      continue;
+    }
     if (onImportProgress) onImportProgress(s);
     if (s.status === "done") return s.result ? { ok: true, ...s.result } : { ok: true };
     if (s.status === "error") {
@@ -113,87 +161,135 @@ async function apiImport(url, branch, id, confirm) {
 
 /** 零输入上传(2026-08-06):纯 zip 不带 path,后端从 zip 内 tool.json 自动创建/更新工具 */
 async function apiUploadZipAuto(zip, confirm) {
-  const fd = new FormData();
-  fd.append("file", zip, zip.name);
-  if (confirm) fd.append("confirm", "1");
-  const pass = await adminPassFor();
-  if (pass) fd.append("pass", pass);
-  const j = await (await fetch("/api/files", { method: "POST", body: fd })).json();
-  if (!j.ok && !j.needConfirm) throw new Error(j.error); // needConfirm(版本回退)由调用方弹确认
-  return j;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const fd = new FormData();
+    fd.append("file", zip, zip.name);
+    if (confirm) fd.append("confirm", "1");
+    const pass = await adminPassFor();
+    const headers = pass ? { "X-Admin-Pass": pass } : {};
+    const r = await fetch("/api/files", { method: "POST", headers, body: fd });
+    let j;
+    try { j = await r.json(); } catch { throw new Error("上传响应解析失败"); }
+    if (r.status === 403 && j && j.needAuth && attempt === 0) {
+      clearAdminPass();
+      const p = window.prompt((j.error || "需要管理员密码") + "\n请重新输入管理员密码:");
+      if (p === null) throw new Error("已取消(需要管理员密码)");
+      ADMIN_PASS = p.trim();
+      continue;
+    }
+    if (!j.ok && !j.needConfirm) throw new Error(j.error); // needConfirm(版本回退)由调用方弹确认
+    return j;
+  }
 }
 
-/** 管理员密码:查询是否已设置 / 首次设置 / 修改 */
+/** 管理员密码:查询是否已设置 / 首次设置 / 修改(成功后同步内存缓存) */
 const apiPass = {
   status: () => getJSON("/api/admin/pass"),
-  set: (pass) => postJSON("/api/admin/pass", { pass }),
-  change: (oldPass, newPass) => postJSON("/api/admin/pass/change", { oldPass, newPass }),
+  set: async (pass) => {
+    const j = await postJSON("/api/admin/pass", { pass });
+    if (j && j.ok) setAdminPassCache(pass);
+    return j;
+  },
+  change: async (oldPass, newPass) => {
+    const j = await postJSON("/api/admin/pass/change", { oldPass, newPass });
+    if (j && j.ok) setAdminPassCache(newPass);
+    return j;
+  },
 };
 
 /** 功能开关(v0.11.7):读取模块开关 / 保存(密码);v0.14.0 增加 PUBLIC_BASE_URL */
 const apiSettings = {
-  get: () => getJSON("/api/admin/settings"),
-  save: async (modules, pass, publicBaseUrl) => {
-    const body = { modules, pass };
+  // 首页只需模块开关决定入口显隐,公开只读;完整配置走认证的 /api/admin/settings
+  getPublic: () => getJSON("/api/public-config"),
+  get: () => adminJson("/api/admin/settings"),
+  save: async (modules, publicBaseUrl) => {
+    const body = { modules };
     if (publicBaseUrl !== undefined) body.publicBaseUrl = publicBaseUrl;
-    const j = await postJSON("/api/admin/settings", body);
+    const j = await adminJson("/api/admin/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     if (!j.ok) throw new Error(j.error);
     return j;
   },
 };
 
-/** AI 接口令牌管理(v0.14.0):列表 / 生成(明文只返回一次) / 吊销 */
+/** AI 接口令牌管理(v0.14.0):列表 / 生成(明文只返回一次) / 吊销(需密码) */
 const apiAi = {
-  listTokens: () => getJSON("/api/admin/ai-tokens"),
+  listTokens: () => adminJson("/api/admin/ai-tokens"),
   createToken: async (name, scope) => {
-    const pass = await adminPassFor();
-    const j = await postJSON("/api/admin/ai-tokens", { name, scope, pass });
+    const j = await adminJson("/api/admin/ai-tokens", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, scope }) });
     if (!j.ok) throw new Error(j.error);
     return j;
   },
   revokeToken: async (id) => {
-    const pass = await adminPassFor();
-    const j = await postJSON("/api/admin/ai-tokens/revoke", { id, pass });
+    const j = await adminJson("/api/admin/ai-tokens/revoke", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) });
     if (!j.ok) throw new Error(j.error);
     return j;
   },
 };
 
-/** 应用管理(v0.12.2):更新工具显示信息(名称/图标/分组/描述) */
+/** 应用管理(v0.12.2):更新工具显示信息(名称/图标/分组/描述,需密码) */
 const apiToolMeta = {
   update: async (id, patch) => {
-    const j = await postJSON("/api/tools/meta", { id, ...patch });
+    const j = await adminJson("/api/tools/meta", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, ...patch }) });
     if (!j.ok) throw new Error(j.error);
     return j;
   },
 };
 
-/** 工具级备份:执行备份 / 列表 / 恢复所选工具 / 下载 zip */
+/** 工具级备份:执行备份 / 列表 / 恢复所选工具 / 下载 zip(全部需密码) */
 const apiToolBackup = {
   create: async () => {
-    const j = await (await fetch("/api/tools/backup", { method: "POST" })).json();
+    const j = await adminJson("/api/tools/backup", { method: "POST" });
     if (!j.ok) throw new Error(j.error);
     return j;
   },
-  list: () => getJSON("/api/tools/backup"),
+  list: () => adminJson("/api/tools/backup"),
   restore: async (backup, tools) => {
-    const j = await postJSON("/api/tools/backup/restore", { backup, tools });
+    const j = await adminJson("/api/tools/backup/restore", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ backup, tools }) });
     if (!j.ok) throw new Error(j.error);
     return j;
   },
-  downloadUrl: (file) => "/api/tools/backup/download?file=" + encodeURIComponent(file),
+  download: async (file) => {
+    const url = "/api/tools/backup/download?file=" + encodeURIComponent(file);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const pass = await adminPassFor();
+      const headers = pass ? { "X-Admin-Pass": pass } : {};
+      const r = await fetch(url, { headers, cache: "no-store" });
+      if (r.ok) {
+        const blob = await r.blob();
+        const a = document.createElement("a");
+        const obj = URL.createObjectURL(blob);
+        a.href = obj;
+        a.download = file;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(obj), 5000);
+        return;
+      }
+      let j = null;
+      try { j = await r.json(); } catch {}
+      if (r.status === 403 && j && j.needAuth && attempt === 0) {
+        clearAdminPass();
+        const p = window.prompt((j.error || "需要管理员密码") + "\n请重新输入管理员密码:");
+        if (p === null) throw new Error("已取消(需要管理员密码)");
+        ADMIN_PASS = p.trim();
+        continue;
+      }
+      throw new Error((j && j.error) || "下载失败");
+    }
+  },
   del: async (file) => {
-    const j = await fetch("/api/tools/backup", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ file }) }).then(r => r.json());
+    const j = await adminJson("/api/tools/backup", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ file }) });
     if (!j.ok) throw new Error(j.error);
     return j;
   },
 };
 
-/** UI 排序偏好(2026-08-13):首页分组顺序 + 组内卡片顺序,拖动后自动保存 */
+/** UI 排序偏好(2026-08-13):首页分组顺序 + 组内卡片顺序,拖动后自动保存(需密码,首次提示一次) */
 const apiUiOrder = {
   get: () => getJSON("/api/ui-order"),
   save: async (order) => {
-    const j = await postJSON("/api/ui-order", { order });
+    const j = await adminJson("/api/ui-order", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ order }) });
     if (!j.ok) throw new Error(j.error);
     return j;
   },

@@ -37,7 +37,7 @@ async function loadLog() {
     return;
   }
   try {
-    const j = await (await fetch("/api/logs/" + id, { cache: "no-store" })).json();
+    const j = await apiLogs.get(id);
     const box = $("detLog");
     if (j.ok && j.lines && j.lines.length) box.innerHTML = j.lines.map(l => esc(l)).join("\n") || '<span class="log-empty">(空)</span>';
     else box.innerHTML = '<span class="log-empty">' + (j.error || "无日志") + "</span>";

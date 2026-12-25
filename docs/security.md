@@ -115,7 +115,18 @@ chown -R 1000:1000 /mnt/usb2/Configs/tools-center /mnt/usb2/Configs/workbuddy-cr
 
 ## 7. 管理员密码
 
-- 存储：`data/admin-pass.json`，sha256 摘要，**不落明文**
-- 首次访问：未设置密码时弹窗引导设置（`POST /api/admin/pass`）
-- 修改：`POST /api/admin/pass/change`（需旧密码，前端顶栏「密码」入口，v0.9+）
+- 存储：`data/admin-pass.json`，scrypt + 随机盐摘要（兼容旧 sha256 并自动升级），**不落明文**；原子写、文件权限 0600
+- 首次访问：不强制弹窗；未设置密码 = 无密码状态，可在顶栏「密码」设置（`POST /api/admin/pass`）
+- 修改：`POST /api/admin/pass/change`（需旧密码，前端顶栏「密码」入口）
 - 遗忘：无找回机制，删除 `data/admin-pass.json` 后重启容器可重新设置
+- **v0.16.0 管理接口密码门**：设置密码后，以下接口必须携带 `X-Admin-Pass: <密码>` 请求头或 `body.pass`（兼容旧字段 `adminPass`），否则 `403 {ok:false,needAuth:true}`：
+  - `GET /api/admin/settings`、`GET /api/admin/disk`、`GET /api/admin/ai-tokens` 及对应写接口
+  - 备份全家族：`/api/backup`、`/api/restore`、`/api/tools/backup`、`/api/tools/backup/restore`、`/api/tools/backup/download`
+  - 应用管理：`/api/admin/disk/clean|clean-data|restore`、`/api/tools/meta`、`/api/tools/restore`、`/api/reload`
+  - 运行时控制：`POST /api/tools/<id>/restart|pause|resume`、`POST /api/capabilities/<name>/ensure`
+  - WebDAV：`/api/webdav` 及 `test|upload|download`
+  - 其他：`GET /api/logs/<id>`、`POST /api/ui-order`、`GET /api/tools/import/status/<id>`
+  - 公开保持：首页所需的 `GET /api/public-config`（仅模块开关 bool）、`GET /api/tools`、`GET /api/tools/<id>`、`GET /api/ui-order`、`GET /api/capabilities`、`GET /api/version`、`POST /api/tools/validate`、静态页与 `/tool/<id>/`
+- **前端不落盘**：网页把密码仅保存在内存变量中，通过 `X-Admin-Pass` 头发送；不写 localStorage/sessionStorage/Cookie，刷新页面即失效。这样同源静态工具页无法借用浏览器的自动 Cookie 调用管理接口。
+- **残余风险**：密码尝试暂无速率限制（scrypt 本身约 60ms/次）；静态工具页与主站仍同源，可读取公开工具列表/模块开关，但无法读写管理接口；如需更强隔离，可把静态站点放到独立端口/域名。
+- AI 只读令牌（`scope=read`）调用 `read_tool_file` 时禁止读取 `manifest.json`、`tool.json`、`.env*` 与 `data/` 目录，避免泄露声明文件中的 env 密钥与业务数据。

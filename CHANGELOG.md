@@ -1,5 +1,29 @@
 # CHANGELOG.md
 
+## v0.16.0 (2026-12-25) · 管理接口密码门收紧 + 复制令牌修复 + 只读令牌限制
+
+### 安全收紧
+- **统一管理密码门（`lib/routes/helpers.js requireAdmin`）**：设置管理员密码后，以下接口未携带 `X-Admin-Pass` 请求头或 `body.pass`（兼容 `adminPass`）统一返回 `403 {ok:false,needAuth:true}`：
+  - `GET /api/admin/settings`、`GET /api/admin/disk`、`GET /api/admin/ai-tokens` 及其写接口
+  - 备份全家族：`/api/backup`、`/api/restore`、`/api/tools/backup`、`/api/tools/backup/restore`、`GET /api/tools/backup/download`（原先可直接下载含代码+数据的 zip）
+  - 应用管理/维护：`/api/admin/disk/clean|clean-data|restore`、`/api/tools/meta`、`/api/tools/restore`、`/api/reload`
+  - 运行时控制：`POST /api/tools/<id>/restart|pause|resume`、`POST /api/capabilities/<name>/ensure`
+  - WebDAV：`/api/webdav` 及 `test|upload|download`
+  - 其他：`GET /api/logs/<id>`、`POST /api/ui-order`、`GET /api/tools/import/status/<id>`
+- **新增公开只读 `GET /api/public-config`**：仅返回 `{ok:true, modules}` 供首页决定入口显隐，避免首页加载模块开关也需要密码；完整 settings（含 `publicBaseUrl`）仍需密码
+- **前端密码仅内存缓存**：`public/js/api.js` 新增 `adminJson/adminFetch/adminPassFor`，统一发送 `X-Admin-Pass` 头；不写 localStorage/sessionStorage/Cookie，刷新即清空，避免同源静态页借用 Cookie；同步修复设置保存、AI 令牌管理、备份下载/恢复/删除、磁盘恢复、应用编辑、导入轮询、重启/暂停、日志读取、拖拽排序等此前在设密后必然 403 的前端调用
+- **备份下载改为 fetch+blob**：带密码头下载，替代无法带头的 `<a href>` 直链
+- **认证细节**：`checkPass` 摘要比较改用 `crypto.timingSafeEqual`；`saveAdminPass` 改原子写（0600）；`passOk` 支持 `body.pass`/`body.adminPass`/`X-Admin-Pass`；`auth` 模块关闭时按模块说明放行
+- **AI 只读令牌限制**：`read_tool_file` 在 `scope=read` 时拒绝读取 `manifest.json`、`tool.json`、`.env*` 与 `data/` 目录（可能含 env 密钥/业务数据），写令牌不受影响
+
+### 缺陷修复
+- **复制令牌按钮失效**：内网 `http://192.168.x.x` 属于非安全上下文，`navigator.clipboard` 为 `undefined`。`aiCopyToken` 改为优先 Clipboard API，失败回退隐藏 textarea + `document.execCommand("copy")`，仍失败则自动全选令牌并提示手动复制；令牌文本加 `user-select:all`
+- 修复 `apiToolBackup.create/list/restore/del`、`apiDisk.restore`、`apiToolMeta.update`、`apiCreate`、`apiRestart/apiPause`、`apiLogs`、`apiUiOrder.save` 在设置密码后缺少凭证的问题
+
+### 测试与文档
+- 新增 `tests/admin-auth.test.mjs`：端到端验证设置密码后公开接口可用、管理 GET/POST 未认证 403、密码头/body 兼容、只读 AI 令牌禁读声明文件与 data
+- 更新 `README.md`、`docs/security.md`、`docs/AI接口.md`；版本升至 `0.16.0`
+
 ## v0.15.0 (2026-12-25) · 安全/事务/并发加固 + MCP 双时代协议
 
 ### 安全与一致性

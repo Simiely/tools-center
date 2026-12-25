@@ -16,7 +16,7 @@
 - `{BASE}` = 平台对外地址（如 `http://192.168.2.1:2626`；平台设置里可配 `PUBLIC_BASE_URL`，影响返回的浏览器 URL）。
 - **鉴权**：请求头 `Authorization: Bearer tc_ai_...`（在网页「功能 → AI 接口」生成；明文只显示一次）。
   - `scope=write`：调用全部工具（建议给自建 agent）
-  - `scope=read`：只能调用只读工具（`get_guide`/`list_tools`/`read_tool_file`/`get_logs`）
+  - `scope=read`：只能调用只读工具（`get_guide`/`list_tools`/`read_tool_file`/`get_logs`）；`read_tool_file` 不能读取 `manifest.json`、`tool.json`、`.env*` 与 `data/` 目录（防泄露 env 密钥/业务数据）
   - 可生成多把命名令牌（`dsh-nas`、`4070s-agent`）并存、轮换、吊销；吊销后立即 401
 - **AI 配置里不要填管理员密码**，只用 AI 令牌。
 
@@ -50,7 +50,7 @@
 | `list_tools` | 只读 | 列出已有工具（含浏览器访问 URL 与运行状态） |
 | `deploy_tool` | 写 | 创建/覆盖工具并返回浏览器 URL。展示网页用 `static`，需后端才用 `app`，外链用 `link` |
 | `update_tool_files` | 写 | 增量写入 `put` / 删除 `remove` 文件；static 即时生效，app 自动重启并等健康检查 |
-| `read_tool_file` | 只读 | 读取工具文件（≤512KB；二进制返回 base64），迭代前确认现状 |
+| `read_tool_file` | 只读 | 读取工具文件（≤512KB；二进制返回 base64），迭代前确认现状；只读令牌禁读声明文件/`.env`/`data/` |
 | `get_logs` | 只读 | 读取 app 工具最近日志（默认 100 行，最多 500） |
 | `restart_tool` | 写 | 重启 app 工具并等健康检查 |
 | `delete_tool` | 破坏性 | 删除/注销工具，必须传 `confirm: true` |
