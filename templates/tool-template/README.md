@@ -39,7 +39,7 @@ cp -r templates/tool-template tools/my-tool/
 | `name` | ✅ | 显示名称 |
 | `type` | — | `app`(托管,默认) / `link`(跳转) |
 | `runtime` | ✅ | `node` / `python` / `deno` / `bun` |
-| `capabilities` | — | 声明需要的环境能力：`browser`(浏览器桥) / `storage`(数据目录) / `network` |
+| `capabilities` | — | 声明需要的环境能力：`browser`(浏览器桥) / `storage`(数据目录) |
 | `entry` | ✅ | 入口文件（相对 manifest 所在目录） |
 | `port` | app 必填 | 工具监听端口（8100-8199） |
 | `health` | — | 健康检查路径，如 `/health` |

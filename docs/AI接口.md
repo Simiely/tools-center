@@ -1,0 +1,180 @@
+# Tools Center AI 接口（MCP + REST）
+
+给部署在 NAS 上的其他 Docker 容器（如 DeepSeek Harness）或局域网内其他机器上的 agent 使用：
+让 AI 自己创建、更新、托管展示类网页（静态页 / 前端交互页）和 app 型服务，用户随后在浏览器打开访问。
+
+## 1. 端点与鉴权
+
+| 用途 | 方法与地址 |
+|---|---|
+| MCP（Streamable HTTP，推荐给 agent） | `POST {BASE}/mcp` |
+| REST 工具清单 | `GET {BASE}/api/ai/tools` |
+| REST 调用工具 | `POST {BASE}/api/ai/tools/<工具名>/call`，请求体 = 该工具的 JSON 参数对象 |
+| OpenAPI 3.1 文档 | `GET {BASE}/api/ai/openapi.json` |
+| 接入规范（本文件） | MCP 工具 `get_guide` / MCP 资源 `tc://guide` |
+
+- `{BASE}` = 平台对外地址（如 `http://192.168.2.1:2626`；平台设置里可配 `PUBLIC_BASE_URL`，影响返回的浏览器 URL）。
+- **鉴权**：请求头 `Authorization: Bearer tc_ai_...`（在网页「功能 → AI 接口」生成；明文只显示一次）。
+  - `scope=write`：调用全部工具（建议给自建 agent）
+  - `scope=read`：只能调用只读工具（`get_guide`/`list_tools`/`read_tool_file`/`get_logs`）
+  - 可生成多把命名令牌（`dsh-nas`、`4070s-agent`）并存、轮换、吊销；吊销后立即 401
+- **AI 配置里不要填管理员密码**，只用 AI 令牌。
+
+### 网络地址怎么填
+
+| 调用方位置 | MCP 地址 | 说明 |
+|---|---|---|
+| 与 tools-center 在**同一个 docker compose 网络** | `http://tools-center:2626/mcp` | compose 服务名即 DNS（容器端口 8080 映射到宿主 2626；同一 compose 网络内用服务名+宿主映射端口 2626） |
+| 同一台 NAS、**不同 compose 项目/网络** | `http://<NAS局域网IP>:2626/mcp` | 或把两个容器接入同一个 user-defined 网络后用服务名 |
+| 局域网内其他机器上的 agent | `http://<NAS局域网IP>:2626/mcp` | 平台已监听 0.0.0.0 |
+
+- MCP 客户端（DeepSeek Harness、Claude、其他支持远程 MCP 的客户端）配置示例：
+```json
+{
+  "mcpServers": {
+    "tools-center": {
+      "type": "http",
+      "url": "http://192.168.2.1:2626/mcp",
+      "headers": { "Authorization": "Bearer tc_ai_你的令牌" }
+    }
+  }
+}
+```
+- 网页端「功能 → AI 接口」里的 **对外访问地址（PUBLIC_BASE_URL）** 填你浏览器能打开的 NAS 地址（如 `http://192.168.2.1:2626`）。`deploy_tool` 返回的 `url` 用它拼；不填时回退到请求的 Host（如果 AI 容器请求的是 `tools-center:2626`，用户浏览器打不开这个主机名）。
+
+## 2. 工具清单（8 个）
+
+| 工具 | 读写 | 作用 |
+|---|---|---|
+| `get_guide` | 只读 | 读取本规范 |
+| `list_tools` | 只读 | 列出已有工具（含浏览器访问 URL 与运行状态） |
+| `deploy_tool` | 写 | 创建/覆盖工具并返回浏览器 URL。展示网页用 `static`，需后端才用 `app`，外链用 `link` |
+| `update_tool_files` | 写 | 增量写入 `put` / 删除 `remove` 文件；static 即时生效，app 自动重启并等健康检查 |
+| `read_tool_file` | 只读 | 读取工具文件（≤512KB；二进制返回 base64），迭代前确认现状 |
+| `get_logs` | 只读 | 读取 app 工具最近日志（默认 100 行，最多 500） |
+| `restart_tool` | 写 | 重启 app 工具并等健康检查 |
+| `delete_tool` | 破坏性 | 删除/注销工具，必须传 `confirm: true` |
+
+### deploy_tool 参数
+
+```jsonc
+{
+  "id": "my-page",            // 必填，[a-z0-9-]
+  "type": "static",           // 必填：static | app | link
+  "name": "我的页面",          // 可选，默认用 id
+  "desc": "一句话描述",
+  "icon": "🌐",               // 可选 emoji
+  "group": "工具",             // 可选，默认 工具
+  "overwrite": false,         // 覆盖已有工具时必须 true（覆盖前自动快照旧程序文件，数据文件保留）
+  "files": [                  // static/app 必填
+    { "path": "index.html", "content": "<!DOCTYPE html>..." },
+    { "path": "assets/app.js", "content": "..." },
+    { "path": "logo.png", "content": "<base64>", "encoding": "base64" }
+  ],
+  // app 专用：
+  "entry": "server.mjs",      // 默认 server.mjs
+  "health": "/health",        // 默认 /health
+  // link 专用：
+  "url": "https://example.com"
+}
+```
+
+返回示例：
+```jsonc
+{
+  "ok": true,
+  "created": true,
+  "id": "my-page",
+  "type": "static",
+  "name": "我的页面",
+  "url": "http://192.168.2.1:2626/tool/my-page/",  // 直接给用户在浏览器打开
+  "healthy": null,   // app 型为 true/false（8 秒内是否探测到 health 200）
+  "files": 2
+}
+```
+
+## 3. 什么时候用 static，什么时候用 app
+
+| 需求 | 选择 |
+|---|---|
+| 纯展示页、落地页、报告页、图表页 | `static` |
+| 前端交互（表单筛选、Tab、计算器、图表、localStorage/IndexedDB 保存偏好、读取同目录静态 JSON） | `static` |
+| 需要服务端持久化给多端共享、调用外部 API、定时任务、登录态、WebSocket | `app` |
+| 只是跳转到已有网站 | `link` |
+
+**默认优先 static**：零进程、零端口、零资源占用、即时生效、无健康检查。
+
+### static 约定
+
+- `files[].path` 相对站点根，平台存到 `tools/<id>/site/`；**必须包含 `index.html`**。
+- 页面内引用资源用**相对路径**：`./style.css`、`./assets/app.js`、`data/list.json`（不要用 `/app.js` 这种根路径，因为页面挂在 `/tool/<id>/` 子路径下）。
+- 平台不注入 `window.__BASE__`；如需拼当前站点路径，用相对 URL 或 `new URL(".", location.href)`。
+- 路由行为：
+  - `/tool/<id>/`、`/tool/<id>/dir/` → 对应 `index.html`，没有则回退根 `index.html`
+  - 无扩展名路径未命中文件 → 回退根 `index.html`（SPA History 路由可直接用）
+  - 带扩展名路径未命中 → 404（可放 `site/404.html` 自定义 404 页）
+- 只支持 GET/HEAD（写操作请用 `update_tool_files`）；支持 ETag/304、Range/206、正确的 MIME；HTML `Cache-Control: no-cache`。
+- 禁止访问点文件（`.env` 等）与越界路径；符号链接逃不出站点根目录。
+- 资源大小限制：单次部署 ≤ 500 个文件且总内容 ≤ 20MB（base64 按解码后字节计）。
+
+### app 约定
+
+- Node 22，入口默认 `server.mjs`，**必须监听 `127.0.0.1:process.argv[2]`**，提供健康检查 `GET /health` 返回 200（可在 deploy 时用 `health` 改路径）。
+- `files[].path` 相对工具根（如 `server.mjs`、`public/index.html`）。
+- 平台自动分配端口（8100–8199，覆盖已有工具保留旧端口），无需在文件里写死。
+- 数据写在工作目录的 `data/` 下（默认 `dataFiles: ["data/**"]`，覆盖升级会保留数据；存储管理也会把 `data/` 识别为数据列）。
+- 最小模板：
+
+```js
+// server.mjs
+import http from "node:http";
+const port = parseInt(process.argv[2] || "8100", 10);
+http.createServer((req, res) => {
+  if (req.url === "/health") {
+    res.writeHead(200, { "Content-Type": "application/json" });
+    return res.end(JSON.stringify({ ok: true }));
+  }
+  res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+  res.end("<!DOCTYPE html><html><body><h1>Hello</h1></body></html>");
+}).listen(port, "127.0.0.1", () => console.log("listening on " + port));
+```
+
+- 平台反代会为 app 的 HTML 响应注入 `window.__BASE__="/tool/<id>"`，页面内请求自己的接口可用 `__BASE__ + "/api/..."`（或相对路径）。
+- `update_tool_files` 更新 app 文件后自动重启并等待健康检查；启动失败用 `get_logs` 看日志修正后 `restart_tool`。
+- **不能**通过 `update_tool_files` 修改 `tool.json` / `manifest.json`（防误删 env/dataFiles）；要改声明请用 `deploy_tool` + `overwrite: true`。
+
+## 4. 推荐工作流
+
+1. `get_guide` → 了解约定（或直接看 MCP 资源 `tc://guide`）
+2. `list_tools` → 避免和已有 id 冲突
+3. 调用 `deploy_tool`（type=static，files 含 `index.html`）→ 拿到 `url`
+4. 把 `url` 给用户打开；后续修改用 `update_tool_files`（改哪些文件传哪些，不必整包重传）
+5. 删除用 `delete_tool` + `confirm: true`
+
+## 5. MCP 请求示例
+
+```bash
+# 1) initialize
+curl -s http://192.168.2.1:2626/mcp \
+  -H "Authorization: Bearer tc_ai_xxx" -H "Content-Type: application/json" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"demo","version":"1.0"}}}'
+
+# 2) tools/list
+curl -s http://192.168.2.1:2626/mcp \
+  -H "Authorization: Bearer tc_ai_xxx" -H "Content-Type: application/json" \
+  -d '{"jsonrpc":"2.0","id":2,"method":"tools/list"}'
+
+# 3) tools/call deploy_tool
+curl -s http://192.168.2.1:2626/mcp \
+  -H "Authorization: Bearer tc_ai_xxx" -H "Content-Type: application/json" \
+  -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"deploy_tool","arguments":{"id":"demo","type":"static","name":"演示页","files":[{"path":"index.html","content":"<!DOCTYPE html><html><body><h1>Hello</h1></body></html>"}]}}}'
+```
+
+协议说明：无状态 Streamable HTTP（单 POST 端点、不依赖 `Mcp-Session-Id`）；`notifications/*` 返回 202；请求带 `Origin` 时会校验来源（同 Host 或 `PUBLIC_BASE_URL`），非浏览器客户端不带 `Origin` 直接放行。
+
+## 6. 安全与限制
+
+- 平台信任模型：**工具是可执行的代码**（无沙箱）。AI 令牌等同创建/删除工具的权限，请只在家庭内网使用，泄露后立即在网页「功能 → AI 接口」吊销。
+- `deploy_tool` 覆盖已有工具必须显式 `overwrite: true`，且覆盖前会把旧程序文件快照到 `data/backups/pre-overwrite/`；旧数据文件（`dataFiles` 声明 + 通用数据规则）保留。
+- `delete_tool` 必须 `confirm: true`（注销后工具目录被删除）。
+- 请勿用 AI 接口覆盖你不希望 AI 改动的现有工具（如带密钥 env 的积分仪表盘等）；覆盖会保留旧 `env`/`capabilities`/`dataFiles`，但会替换程序代码。

@@ -105,7 +105,7 @@ chown -R 1000:1000 /mnt/usb2/Configs/tools-center /mnt/usb2/Configs/workbuddy-cr
 
 当需要托管**来源不明或相互不信任**的工具时，按成本递增：
 
-1. **能力强制拦截**：`capabilities`（browser/storage/network）目前只是声明，未做强制；可改为工具进程权限校验
+1. **能力强制拦截**：`capabilities`（browser/storage）目前只是声明，未做强制；可改为工具进程权限校验
 2. **工具级容器隔离**：每个工具独立容器，只挂自己目录、只开自己端口，平台经网络访问——真正的沙箱
 3. **只读挂载 + 独立数据卷**：工具目录只读挂载，写操作全部走平台能力层（storage）中转
 

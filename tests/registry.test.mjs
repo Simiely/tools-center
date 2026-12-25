@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { initCapabilities } from "../lib/capabilities/index.js";
 import { validate, validateManifest } from "../lib/core/registry.js";
 
-// 初始化能力注册表(browser/storage/network),否则 checkCapabilities 会把已知能力判为未注册
+// 初始化能力注册表(browser/storage),否则 checkCapabilities 会把已知能力判为未注册
 before(async () => { await initCapabilities(); });
 
 test("validate:合法 V2 manifest 通过", () => {

@@ -13,6 +13,7 @@ process.env.DATA_DIR = path.join(tmp, "data");
 process.env.MODULES_STORAGE = "0";
 process.env.MODULES_AUTH = "0";
 process.env.MODULES_IMPORT = "0";
+process.env.MODULES_AI = "0";
 
 const { routes } = await import("../lib/routes/index.js");
 const paths = routes.map(r => r.p || r.prefix || r.re);
@@ -21,6 +22,7 @@ after(() => {
   delete process.env.MODULES_STORAGE;
   delete process.env.MODULES_AUTH;
   delete process.env.MODULES_IMPORT;
+  delete process.env.MODULES_AI;
   try { fs.rmSync(tmp, { recursive: true, force: true }); } catch {}
 });
 
@@ -29,6 +31,9 @@ test("关闭 storage/auth/import 后:对应路由消失", () => {
   assert.ok(!paths.some(p => p === "/api/admin/pass"), "auth 关 → pass 路由消失");
   assert.ok(!paths.some(p => p === "/api/tools/import"), "import 关 → import 路由消失");
   assert.ok(!paths.some(p => p === "/api/files"), "import 关 → 文件上传路由消失");
+  assert.ok(!paths.some(p => p === "/mcp"), "ai 关 → MCP 路由消失");
+  assert.ok(!paths.some(p => p === "/api/ai/tools"), "ai 关 → AI REST 路由消失");
+  assert.ok(!paths.some(p => p === "/api/admin/ai-tokens"), "ai 关 → 令牌管理路由消失");
 });
 
 test("主干路由恒在(工具托管/静态/设置)", () => {

@@ -130,11 +130,30 @@ const apiPass = {
   change: (oldPass, newPass) => postJSON("/api/admin/pass/change", { oldPass, newPass }),
 };
 
-/** 功能开关(v0.11.7):读取模块开关 / 保存(密码) */
+/** 功能开关(v0.11.7):读取模块开关 / 保存(密码);v0.14.0 增加 PUBLIC_BASE_URL */
 const apiSettings = {
   get: () => getJSON("/api/admin/settings"),
-  save: async (modules, pass) => {
-    const j = await postJSON("/api/admin/settings", { modules, pass });
+  save: async (modules, pass, publicBaseUrl) => {
+    const body = { modules, pass };
+    if (publicBaseUrl !== undefined) body.publicBaseUrl = publicBaseUrl;
+    const j = await postJSON("/api/admin/settings", body);
+    if (!j.ok) throw new Error(j.error);
+    return j;
+  },
+};
+
+/** AI 接口令牌管理(v0.14.0):列表 / 生成(明文只返回一次) / 吊销 */
+const apiAi = {
+  listTokens: () => getJSON("/api/admin/ai-tokens"),
+  createToken: async (name, scope) => {
+    const pass = await adminPassFor();
+    const j = await postJSON("/api/admin/ai-tokens", { name, scope, pass });
+    if (!j.ok) throw new Error(j.error);
+    return j;
+  },
+  revokeToken: async (id) => {
+    const pass = await adminPassFor();
+    const j = await postJSON("/api/admin/ai-tokens/revoke", { id, pass });
     if (!j.ok) throw new Error(j.error);
     return j;
   },

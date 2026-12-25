@@ -498,10 +498,81 @@ function openSettings() {
           </span>
         </label>`;
       }).join("");
+      // AI 接口令牌面板(v0.14.0)
+      let aiBox = document.getElementById("aiSettings");
+      if (!aiBox) {
+        aiBox = document.createElement("div");
+        aiBox.id = "aiSettings";
+        $("settingsList").parentNode.insertBefore(aiBox, $("settingsList").nextSibling);
+      }
+      aiBox.innerHTML = `<div style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px">
+        <div style="font-size:12.5px;font-weight:600;margin-bottom:6px">🔐 AI 接口（MCP / REST）</div>
+        <div class="tip">外部 AI（如 NAS 上的 DeepSeek Harness）使用令牌调用 <code>POST /mcp</code> 或 <code>/api/ai/*</code>。令牌只显示一次，可同时生成多把命名令牌用于轮换/吊销。</div>
+        <div class="frow"><label>对外访问地址（PUBLIC_BASE_URL，用于返回浏览器可打开的 URL；留空回退请求 Host）</label>
+          <input class="finput" id="aiPublicBase" placeholder="http://192.168.x.x:2626" value="${esc(j.publicBaseUrl || "")}"></div>
+        <div style="display:flex;gap:6px;margin-bottom:8px;align-items:center">
+          <input class="finput" id="aiTokName" placeholder="令牌名称，如 dsh-nas / 4070s-agent" style="flex:1">
+          <select class="finput" id="aiTokScope" style="width:84px"><option value="write">write</option><option value="read">read</option></select>
+          <button class="btn sm primary" type="button" onclick="aiCreateToken()">生成令牌</button>
+        </div>
+        <div id="aiTokenList" style="font-size:11px;color:var(--text2)">加载中…</div>
+        <div id="aiTokenNew" style="margin-top:8px"></div>
+        <div class="tip" style="margin-top:8px">MCP 端点：<code id="aiEndpointHint"></code>（需请求头 <code>Authorization: Bearer &lt;令牌&gt;</code>）</div>
+      </div>`;
+      const ep = $("aiEndpointHint");
+      const updEp = () => { const v = ($("aiPublicBase").value || "").trim().replace(/\/+$/, "") || location.origin; ep.textContent = v + "/mcp"; };
+      $("aiPublicBase").addEventListener("input", updEp); updEp();
+      aiRefreshTokens();
     } catch (e) { $("settingsList").innerHTML = '<div class="tip" style="color:var(--bad)">' + esc(e.message) + '</div>'; }
   })();
 }
 function closeSettings() { $("settingsMask").classList.remove("show"); }
+
+/** 刷新 AI 令牌列表 */
+async function aiRefreshTokens() {
+  const box = $("aiTokenList"); if (!box) return;
+  try {
+    const j = await apiAi.listTokens();
+    if (!j || !j.ok) throw new Error((j && j.error) || "加载失败");
+    const toks = j.tokens || [];
+    if (!toks.length) { box.innerHTML = '<span style="color:var(--text3)">还没有令牌。生成一把后只显示一次，请立即复制保存。</span>'; return; }
+    box.innerHTML = toks.map((t) => {
+      const revoked = !!t.revokedAt;
+      const used = t.lastUsedAt ? t.lastUsedAt.replace("T", " ").slice(0, 16) : "未使用";
+      return `<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line);${revoked ? "opacity:.5" : ""}">
+        <span style="flex:1;min-width:0;word-break:break-all"><b style="color:var(--text)">${esc(t.name)}</b> · <code>${esc(t.prefix)}…</code> · ${esc(t.scope)} · ${esc(used)}${revoked ? " · 已吊销" : ""}</span>
+        ${revoked ? "" : `<button class="btn sm danger" type="button" onclick="aiRevokeToken('${esc(t.id)}','${esc(t.name)}')">吊销</button>`}
+      </div>`;
+    }).join("");
+  } catch (e) { box.innerHTML = '<span style="color:var(--bad)">' + esc(e.message) + "</span>"; }
+}
+
+async function aiCreateToken() {
+  const name = ($("aiTokName") && $("aiTokName").value || "").trim();
+  const scope = ($("aiTokScope") && $("aiTokScope").value) || "write";
+  if (!name) { toast("请先填写令牌名称"); return; }
+  try {
+    const j = await apiAi.createToken(name, scope);
+    window.__aiNewToken = j.token;
+    $("aiTokenNew").innerHTML = `<div class="tip" style="border-color:var(--brand)">新令牌（只显示这一次，请立即复制保存）：</div>
+      <div class="chip-preview" id="aiTokenText">${esc(j.token)}</div>
+      <div style="margin-top:6px"><button class="btn sm primary" type="button" onclick="aiCopyToken()">复制令牌</button></div>`;
+    $("aiTokName").value = "";
+    toast("令牌已生成");
+    aiRefreshTokens();
+  } catch (e) { toast(e.message); }
+}
+
+async function aiCopyToken() {
+  try { await navigator.clipboard.writeText(window.__aiNewToken || ""); toast("已复制到剪贴板"); }
+  catch { toast("复制失败，请手动选中复制"); }
+}
+
+async function aiRevokeToken(id, name) {
+  if (!confirm("确认吊销令牌「" + name + "」？吊销后使用该令牌的 AI 会立即 401。")) return;
+  try { await apiAi.revokeToken(id); toast("已吊销"); aiRefreshTokens(); }
+  catch (e) { toast(e.message); }
+}
 
 async function saveSettings() {
   const btn = $("settingsSaveBtn"); if (btn.disabled) return;
@@ -512,7 +583,8 @@ async function saveSettings() {
   try { const s = await apiPass.status(); if (s && s.set) { pass = prompt("保存功能开关需要管理员密码:", ""); if (pass === null) return; } } catch {}
   btn.disabled = true;
   try {
-    const j = await apiSettings.save(modules, pass || "");
+    const pbu = ($("aiPublicBase") && $("aiPublicBase").value || "").trim();
+    const j = await apiSettings.save(modules, pass || "", pbu);
     toast("已保存:即时生效");
     closeSettings();
     loadSettings(); // 当前页面立即按新开关刷新入口显隐(v0.11.9 动态生效)

@@ -15,7 +15,7 @@
 | `8080` | 平台主程序（`PORT` 环境变量可改） | tools-center 自身 | — |
 | `8100 – 8189` | **工具端口段** | 所有 app 型工具 | ✅ 需登记 |
 | `8190 – 8199` | **临时/测试保留区** | 冒烟测试、mock 服务、临时调试 | ❌ 禁止作为工具端口 |
-| `8200 – 8299` | 能力模块端口段（`CAP_PORT_MIN/MAX`） | browser / storage / network | ❌ 平台自用 |
+| `8200 – 8299` | 能力模块端口段（`CAP_PORT_MIN/MAX`） | browser / storage | ❌ 平台自用 |
 
 > **为什么单留 8190–8199**：测试进程（如 clipboard 的 mock-webdav）与工具进程可能同机并存，
 > 测试端口若落在工具段内，跑测试时会撞掉正在运行的工具。划出独立保留区后互不影响。
@@ -31,7 +31,7 @@
 | `8130` | `clipboard` | 剪贴板 | [clipboard-tool](https://github.com/Simiely/clipboard-tool) | 在用 |
 | `8132` | `gh-release-center` | 软件下载中心 | [gh-release-center](https://github.com/Simiely/gh-release-center) | 在用（2026-08-29 从 8130 迁入） |
 | `8133` | `trae-credits` | TRAE/WorkBuddy 积分仪表盘 | [MultiSwitch/trae-credits-tool](https://github.com/Simiely/MultiSwitch)（`trae-credits-tool` 子目录） | 在用（2026-09-11 自 8123 迁入，让位 wb-credits） |
-| `8134` | `family-calendar` | 家庭日历 | [item-expiry-reminder](https://github.com/Simiely/item-expiry-reminder) (`platform/` 子目录) | 已关闭（2026-09-26 新增，2026-12-25 关闭，端口冷却中） |
+| `8134` | `family-calendar` | 家庭日历 | [item-expiry-reminder](https://github.com/Simiely/item-expiry-reminder) (`platform/` 子目录) | 已注销（2026-09-26 新增，2026-12-25 关闭并注销，端口已释放） |
 | `8135` | `weread-budget` | 微信读书购书工作台 | [weread-budget-extension](https://github.com/Simiely/weread-budget-extension)（`platform/` 子目录） | 在用（2026-09-30 新增） |
 | `8151` | `ntfy-admin` | ntfy 管家 | [ntfy-alert](https://github.com/Simiely/ntfy-alert)（`ntfy-admin/` 子目录） | 已关闭（2026-09-26 新增，2026-12-25 关闭，端口冷却中） |
 | `8136 – 8189` | — | **待分配** | — | 空闲 |

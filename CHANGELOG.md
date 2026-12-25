@@ -1,5 +1,30 @@
 # CHANGELOG.md
 
+## v0.14.0 (2026-12-25) · AI 接口（MCP + REST）+ `static` 静态站点托管
+
+### 功能
+- **新增工具类型 `static`**：`tools/<id>/site/index.html`，平台直接托管 `/tool/<id>/`，零进程、零端口、无健康检查
+  - SPA 回退（无扩展名未命中 → 根 index.html；带扩展名未命中 → 404，可放 `site/404.html`）、MIME、ETag/304、Range/206、HEAD、HTML `no-cache`
+  - 路径解码后 realpath 校验不越出 site 根；禁点文件/反斜杠/符号链接逃逸；不注入 `window.__BASE__`
+  - 未改动 app/link 代码路径（`tool.json`/`manifest.json` 旧声明兼容不变）
+- **AI 接口（MCP + REST，薄适配层）**：`POST /mcp`（Streamable HTTP，无状态 JSON-RPC：initialize/ping/tools/list/tools/call/resources/list/resources/read，Origin 校验）+ `/api/ai/tools`、`POST /api/ai/tools/<name>/call`、`GET /api/ai/openapi.json`
+- **AI 工具声明表（唯一来源，8 个）**：`get_guide`、`list_tools`、`deploy_tool`（static/app/link，返回浏览器可打开 URL）、`update_tool_files`、`read_tool_file`、`get_logs`、`restart_tool`、`delete_tool`（需 `confirm:true`）
+- **内置令牌**：`tc_ai_` + 32 字节 CSPRNG（base64url，约 49 字符）；`data/ai-tokens.json` 仅存 SHA-256 哈希与前缀；只显示一次；`timingSafeEqual` 校验；多把命名令牌并存/轮换/吊销；`scope=write|read`；`lastUsedAt`
+- **设置页「AI 接口」面板**：生成/吊销令牌、一次性显示+复制、`PUBLIC_BASE_URL`（对外访问地址，用于返回用户浏览器 URL；未设回退请求 Host）
+- **唯一部署事务内核 `lib/core/deploy.js`**：`zipToTool`（zip 导入）与 AI `deploy_tool`/`update_tool_files` 共用；覆盖（AI 需 `overwrite:true`）前快照旧程序文件到 `data/backups/pre-overwrite/`，旧 `env`/`capabilities`/`dataFiles` 与数据文件保留；app 部署/更新后自动重启并等健康检查（8s）
+- 模块开关新增 `ai`（默认开启；关闭后 `/mcp`、`/api/ai/*`、令牌管理均 404）
+- 接入规范单一来源 `docs/AI接口.md`（`get_guide` 工具与 MCP 资源 `tc://guide` 同源读取）+ `templates/static-template/`
+
+### 清理 / 精简
+- 移除从未实现的 `network` 空壳能力（`KNOWN_CAPABILITIES`、capabilities 注册、UI 标签、模板/文档）；校验文案改为从 `KNOWN_CAPABILITIES` 派生
+- 删除 `docs/ROADMAP.md` 第 1 节（过时的「DeepSeek API 内置路线 B」及不合理的 key sha256 设计）
+- 对外视图 `publicTool` 抽到 `lib/core/tool-view.js`（路由与 AI 接口共用）
+- `docs/ports.md` 8134 `family-calendar` 标记为「已注销，端口已释放」（NAS 上平台已注销该工具）
+
+### 验证
+- 新增 `tests/ai-tokens.test.mjs`、`tests/static.test.mjs`、`tests/deploy.test.mjs`、`tests/mcp-e2e.test.mjs`（真实启动 `server.mjs` 跑通令牌、MCP、REST、静态托管全链路）；全量 `npm test` 133/133
+- 回归：仅改 `zipToTool` 落点（迁入 `deploy.js`），保持降级 409/升级信息/数据保留行为；旧工具声明（V1/V2）无需任何改动
+
 ## 2026-12-25 · 标注已关闭的接入工具
 
 - 「接入的工具」表：**家庭日历**（`item-expiry-reminder`，app，端口 8134）标注 **已关闭**

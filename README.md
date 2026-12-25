@@ -2,13 +2,15 @@
 
 把你写的各种轻量小工具(积分仪表盘、购书工作台、脚本服务…)以 **"放目录 + 写 `manifest.json`"** 的方式统一挂载到一个入口,统一托管进程,常驻在你的 NAS 上。
 
-> **当前状态:v0.13.1**——统一运行时 + 可插拔能力模块 + 声明式工具插件 + 内置存储管理 + 首页拖拽排序。详见 [`CHANGELOG.md`](CHANGELOG.md) 与 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)。
+> **当前状态:v0.14.0**——新增 **AI 接口(MCP + REST)** 与 **`static` 静态站点托管**：外部 AI（如 NAS 上的 DeepSeek Harness）用令牌自建展示网页/app 工具，浏览器直接打开。详见 [`CHANGELOG.md`](CHANGELOG.md)、[`docs/AI接口.md`](docs/AI接口.md) 与 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)。
 
 ## 核心特性
 
 - **统一入口**:一个地址进首页,`/tool/<id>` 直达各工具(HTTP 反代 + WebSocket 升级)
 - **声明式接入**:工具只写 `manifest.json` 声明需求(运行时/能力/入口),平台负责装配环境
-- **能力模块(可插拔)**:`browser`(浏览器桥,Edge/headless 双后端)/ `storage`(数据目录+备份)/ `network`,懒加载按需启动、空闲 600s 回收
+- **三种工具类型**:`app`(托管进程)/ `link`(跳转)/ **`static`**(静态站点,零进程零端口,SPA 回退/ETag/Range/防路径穿越)
+- **AI 接口(MCP + REST)**:`POST /mcp`(Streamable HTTP,DeepSeek Harness 等远程 MCP 客户端可直连)+ `/api/ai/*`;内置生成 256 位长密令(`tc_ai_…`,只显示一次,SHA-256 存哈希,可多把轮换/吊销,scope=write/read),外部 AI 可自建/更新/删除/查日志工具;网页「功能 → AI 接口」管理令牌与 `PUBLIC_BASE_URL`
+- **能力模块(可插拔)**:`browser`(浏览器桥,Edge/headless 双后端)/ `storage`(数据目录+备份),懒加载按需启动、空闲 600s 回收
 - **进程托管**:崩溃自动拉起(退避 1s→30s)/ 健康检查 / 日志聚合(滚动+内存缓冲)
 - **生命周期控制**:卡片上一键 ⏸ 暂停(不再自动拉起)/ ▶ 恢复 / ↻ 重启;点击卡片直接打开工具
 - **内置存储管理**:顶栏「存储」— 磁盘残留(幽灵目录/无效配置/解除托管)分类可视,勾选批量清理,一键恢复托管
@@ -36,6 +38,7 @@ docker compose up -d           # http://localhost:2626
 
 | 文档 | 给谁看 | 内容 |
 |---|---|---|
+| [`docs/AI接口.md`](docs/AI接口.md) | 外部 AI / 部署者 | **AI 接口规范**:MCP/REST 端点、令牌、网络拓扑、static/app 约定与示例 |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | 开发者 | **当前架构主线**:主逻辑四条链路 + 支线辅助面 + 模块职责表 + 数据流 + API |
 | [`docs/架构梳理.md`](docs/架构梳理.md) | 开发者 | **主干框架 vs 附加模块**:简单清晰的模块划分、生命周期数据流、已识别简化点 |
 | [`docs/security.md`](docs/security.md) | 部署者/开发者 | **安全边界**:信任模型、扫描范围、root 取舍、隔离方向 |
@@ -43,9 +46,10 @@ docker compose up -d           # http://localhost:2626
 | [`docs/deploy-nas.md`](docs/deploy-nas.md) | 部署者 | **部署指南**(群晖/iStoreOS/Windows/Docker) + 故障排查 |
 | [`docker-compose.nas.example.yml`](docker-compose.nas.example.yml) | 部署者 | **NAS 完整部署配置模板**(隐私路径 `/path/to/xxxx` 占位,复制替换即用) |
 | [`docs/sdk.md`](docs/sdk.md) | 工具作者 | **工具 SDK**(capBrowser/capStorageDir/懒加载机制) |
-| [`docs/ROADMAP.md`](docs/ROADMAP.md) | 所有人 | **未来规划**:AI 能力接入(DeepSeek)、工具隔离、测试补强等已确认方向 |
+| [`docs/ROADMAP.md`](docs/ROADMAP.md) | 所有人 | **未来规划**:工具隔离、能力强制拦截、测试补强等已确认方向 |
 | [`docs/drag-drop.md`](docs/drag-drop.md) | 前端/未来的你 | **拖拽排序方案**:SortableJS 接入全记录 + 跟手调试踩坑(可复用) |
-| [`templates/tool-template/`](templates/tool-template/) | 工具作者 | **最小可运行模板**(manifest + server.mjs + README) |
+| [`templates/tool-template/`](templates/tool-template/) | 工具作者 | **最小可运行 app 模板**(manifest + server.mjs + README) |
+| [`templates/static-template/`](templates/static-template/) | 工具作者 | **最小 static 站点模板**(manifest + site/index.html + README) |
 | [`AGENTS.md`](AGENTS.md) | AI / 未来的你 | 技术栈、关键坑、约定、常用命令 |
 | [`DEVELOPMENT.md`](DEVELOPMENT.md) | 开发者 | 项目概览、历史架构说明 |
 | [`CHANGELOG.md`](CHANGELOG.md) | 所有人 | 版本变更记录 |
@@ -59,7 +63,7 @@ docker compose up -d           # http://localhost:2626
 |---|---|---|
 | 积分仪表盘 | app | [workbuddy-credits-tool](https://github.com/Simiely/workbuddy-credits-tool) 独立仓库挂载,平台托管进程 |
 | 微信读书购书工作台 | app | **`weread-budget-extension`(私藏仓库)** 的 `platform/` 子目录挂载,平台托管进程(端口 8135) |
-| 家庭日历 | app | **`item-expiry-reminder`(私藏仓库)** 的 `platform/` 子目录挂载,平台托管进程(端口 8134) —— **已关闭**(2026-12-25) |
+| 家庭日历 | app | **`item-expiry-reminder`(私藏仓库)** 的 `platform/` 子目录挂载,平台托管进程(端口 8134) —— **已注销**(2026-12-25，注册表与工具目录已移除) |
 | 家庭告警推送 | link | **`ntfy-alert`(私藏仓库·已归档)** —— 自建 ntfy 推送（1 发送端 + 6 接收端，点对点 + 广播，账号级 ACL 隔离），以 link 卡片接入，仓库只读 —— **已关闭**(2026-12-25) |
 | NAS 现有服务(Jellyfin 等) | link | 一张卡片接入 |
 
@@ -71,8 +75,8 @@ docker compose up -d           # http://localhost:2626
 ## 测试
 
 ```bash
-npm test          # 单元测试(node:test,零依赖,104 用例)
-npm run check     # 全模块语法检查(41 文件)
+npm test          # 单元测试(node:test,零依赖,133 用例)
+npm run check     # 全模块语法检查
 ```
 
 ## 技术栈

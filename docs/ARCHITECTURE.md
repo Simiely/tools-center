@@ -36,7 +36,7 @@
 ### ① 启动链路（server.mjs 启动序列）
 
 ```
-initCapabilities()  ① 注册能力模块(browser/storage/network)
+initCapabilities()  ① 注册能力模块(browser/storage)
       ↓
 scanTools()         ② 扫描 tools/ 目录 → 构建注册表 Map
       ↓

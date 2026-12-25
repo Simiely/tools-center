@@ -67,8 +67,8 @@ function renderCards() {
 
 function cardHtml(t) {
   const st = t.status || {};
-  const dotCls = t.type === "link" ? "warn" : (st.paused ? "warn" : (st.status === "running" ? "ok" : (st.status === "error" ? "bad" : "warn")));
-  const stxt = t.type === "link" ? "链接" : (st.paused ? "已暂停" : (st.status === "running" ? "运行" : (st.status || "—")));
+  const dotCls = t.type === "link" ? "warn" : (t.type === "static" ? (t.valid === false ? "bad" : "ok") : (st.paused ? "warn" : (st.status === "running" ? "ok" : (st.status === "error" ? "bad" : "warn"))));
+  const stxt = t.type === "link" ? "链接" : (t.type === "static" ? (t.valid === false ? "无效" : "静态") : (st.paused ? "已暂停" : (st.status === "running" ? "运行" : (st.status || "—"))));
   const caps = (t.capabilities || []).map(c => `<span class="cap-chip ${esc(c)}">${esc(capLabel(c))}</span>`).join("");
   // 卡片左上角操作组(app 型):暂停/恢复 + 重启,点击不打开工具
   const ctlBtns = t.type === "app" ? `
@@ -76,8 +76,10 @@ function cardHtml(t) {
       <button class="ctl-btn" data-act="pause" data-id="${esc(t.id)}" data-paused="${st.paused ? 1 : 0}" title="${st.paused ? "恢复运行" : "暂停(停止自动运行)"}">${st.paused ? "▶" : "⏸"}</button>
       <button class="ctl-btn" data-act="restart" data-id="${esc(t.id)}" title="重启">&#x21BB;</button>
     </span>` : "";
+  const tagCls = t.type === "app" ? "hosted" : (t.type === "static" ? "static" : "link");
+  const tagTxt = t.type === "app" ? "托管" : (t.type === "static" ? "静态" : "链接");
   return `<div class="card" data-id="${esc(t.id)}">
-    <span class="card-tag ${t.type === "app" ? "hosted" : "link"}">${t.type === "app" ? "托管" : "链接"}</span>
+    <span class="card-tag ${tagCls}">${tagTxt}</span>
     ${ctlBtns}
     <button class="info-btn" data-id="${esc(t.id)}" title="详情">&#8505;</button>
     <div class="card-icon">${iconHtml(t.icon)}</div>

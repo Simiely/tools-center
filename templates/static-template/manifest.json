@@ -1,0 +1,8 @@
+{
+  "id": "my-static-site",
+  "name": "我的静态站点",
+  "desc": "一句话说明这个展示页做什么",
+  "group": "工具",
+  "icon": "🌐",
+  "type": "static"
+}
