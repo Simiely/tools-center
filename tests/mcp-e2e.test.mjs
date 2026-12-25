@@ -221,6 +221,113 @@ test("设置:PUBLIC_BASE_URL 影响返回 URL；保存后可读回", async () =>
   assert.equal(gs.publicBaseUrl, "");
 });
 
+test("MCP 双时代:版本不回显任意值、非法版本头 400 -32022、modern discover 与 tools/list", async () => {
+  const unknownInit = await mcp("initialize", { protocolVersion: "1999-01-01", capabilities: {} });
+  assert.equal(unknownInit.status, 200);
+  assert.equal(unknownInit.body.result.protocolVersion, "2025-11-25", "不支持应回落最新 legacy，而不是原样回显");
+  const legacyInit = await mcp("initialize", { protocolVersion: "2025-11-25", capabilities: {} });
+  assert.equal(legacyInit.body.result.protocolVersion, "2025-11-25");
+
+  const badHeaderRes = await fetch(BASE + "/mcp", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json", Authorization: "Bearer " + writeToken,
+      "MCP-Protocol-Version": "1999-01-01",
+    },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 77, method: "ping" }),
+  });
+  assert.equal(badHeaderRes.status, 400);
+  const badHeader = await badHeaderRes.json();
+  assert.equal(badHeader.error.code, -32022);
+  assert.equal(badHeader.error.data.requested, "1999-01-01");
+  assert.ok(badHeader.error.data.supported.includes("2026-07-28"));
+
+  const badMeta = await mcp("ping", { _meta: { "io.modelcontextprotocol/protocolVersion": "1999-01-01" } });
+  assert.equal(badMeta.body.error.code, -32022);
+
+  // modern 2026-07-28: server/discover 返回官方形状
+  const discRes = await fetch(BASE + "/mcp", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json", Authorization: "Bearer " + writeToken,
+      "MCP-Protocol-Version": "2026-07-28",
+    },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "server/discover" }),
+  });
+  assert.equal(discRes.status, 200);
+  const disc = await discRes.json();
+  assert.equal(disc.result.resultType, "complete");
+  assert.ok(disc.result.supportedVersions.includes("2026-07-28"));
+  assert.equal(disc.result._meta["io.modelcontextprotocol/serverInfo"].name, "tools-center");
+  assert.equal(disc.result.capabilities.tools.listChanged, false);
+  assert.equal(disc.result.ttlMs, 3600000);
+  assert.equal(disc.result.cacheScope, "public");
+
+  const modernListRes = await fetch(BASE + "/mcp", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json", Authorization: "Bearer " + writeToken,
+      "MCP-Protocol-Version": "2026-07-28",
+    },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 3, method: "tools/list" }),
+  });
+  assert.equal(modernListRes.status, 200);
+  const modernList = await modernListRes.json();
+  assert.equal(modernList.result.tools.length, 8);
+
+  // 非 modern 请求不能调用 server/discover
+  const discLegacy = await mcp("server/discover");
+  assert.equal(discLegacy.body.error.code, -32601);
+});
+
+test("静态托管:无尾斜杠 301 规范化保留查询串；自定义 404 页不参与 Range(无 Content-Range)", async () => {
+  const dep = await mcp("tools/call", {
+    name: "deploy_tool",
+    arguments: {
+      id: "redir-site", type: "static",
+      files: [
+        { path: "index.html", content: "<!DOCTYPE html><html><body>REDIR</body></html>" },
+        { path: "404.html", content: "<!DOCTYPE html><html><body>NOT-FOUND-PAGE</body></html>" },
+        { path: "app.js", content: "console.log(1);" },
+      ],
+    },
+  });
+  assert.equal(dep.body.result.isError, undefined, JSON.stringify(dep.body));
+  const redir = await fetch(BASE + "/tool/redir-site?x=1", { redirect: "manual" });
+  assert.equal(redir.status, 301);
+  assert.equal(redir.headers.get("location"), "/tool/redir-site/?x=1");
+  const nope = await fetch(BASE + "/tool/redir-site/missing.png", { headers: { Range: "bytes=0-3" } });
+  assert.equal(nope.status, 404);
+  assert.equal(nope.headers.get("content-range"), null, "404 自定义页不应返回 Content-Range");
+  assert.ok((await nope.text()).includes("NOT-FOUND-PAGE"));
+  const okRange = await fetch(BASE + "/tool/redir-site/app.js", { headers: { Range: "bytes=0-3" } });
+  assert.equal(okRange.status, 206);
+  assert.equal(await okRange.text(), "cons");
+});
+
+test("REST 错误状态映射:参数 400、不存在 404、重名 409", async () => {
+  const badParam = await post("/api/ai/tools/deploy_tool/call", {
+    id: "rest-err", files: [{ path: "index.html", content: "x" }],
+  }, writeToken);
+  assert.equal(badParam.status, 400);
+  const missing = await post("/api/ai/tools/read_tool_file/call", { id: "no-such-id", path: "a.txt" }, writeToken);
+  assert.equal(missing.status, 404);
+  await post("/api/ai/tools/deploy_tool/call", {
+    id: "rest-dup", type: "static", files: [{ path: "index.html", content: "1" }],
+  }, writeToken);
+  const dup = await post("/api/ai/tools/deploy_tool/call", {
+    id: "rest-dup", type: "static", files: [{ path: "index.html", content: "2" }],
+  }, writeToken);
+  assert.equal(dup.status, 409);
+});
+
+test("删除工具返回自动备份文件名", async () => {
+  const del = await mcp("tools/call", { name: "delete_tool", arguments: { id: "redir-site", confirm: true } });
+  const sc = del.body.result.structuredContent;
+  assert.equal(del.body.result.isError, undefined, JSON.stringify(del.body));
+  assert.ok(sc.backup && /^tools-redir-site-.*\.zip$/.test(sc.backup), "应包含单工具备份: " + sc.backup);
+});
+
 test("吊销令牌:立即 401", async () => {
   const rv = await post("/api/admin/ai-tokens/revoke", { id: writeTokenId });
   assert.equal(rv.status, 200);

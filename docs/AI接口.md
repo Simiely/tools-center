@@ -110,10 +110,11 @@
 - 页面内引用资源用**相对路径**：`./style.css`、`./assets/app.js`、`data/list.json`（不要用 `/app.js` 这种根路径，因为页面挂在 `/tool/<id>/` 子路径下）。
 - 平台不注入 `window.__BASE__`；如需拼当前站点路径，用相对 URL 或 `new URL(".", location.href)`。
 - 路由行为：
+  - `/tool/<id>`（无尾斜杠）→ 301 到 `/tool/<id>/`（保留查询串，保证 `./app.js` 等相对资源正确）
   - `/tool/<id>/`、`/tool/<id>/dir/` → 对应 `index.html`，没有则回退根 `index.html`
   - 无扩展名路径未命中文件 → 回退根 `index.html`（SPA History 路由可直接用）
   - 带扩展名路径未命中 → 404（可放 `site/404.html` 自定义 404 页）
-- 只支持 GET/HEAD（写操作请用 `update_tool_files`）；支持 ETag/304、Range/206、正确的 MIME；HTML `Cache-Control: no-cache`。
+- 只支持 GET/HEAD（写操作请用 `update_tool_files`）；支持 ETag/304、Range/206、正确的 MIME；HTML `Cache-Control: no-cache`；自定义 404 页不参与 Range。
 - 禁止访问点文件（`.env` 等）与越界路径；符号链接逃不出站点根目录。
 - 资源大小限制：单次部署 ≤ 500 个文件且总内容 ≤ 20MB（base64 按解码后字节计）。
 
@@ -172,9 +173,23 @@ curl -s http://192.168.2.1:2626/mcp \
 
 协议说明：无状态 Streamable HTTP（单 POST 端点、不依赖 `Mcp-Session-Id`）；`notifications/*` 返回 202；请求带 `Origin` 时会校验来源（同 Host 或 `PUBLIC_BASE_URL`），非浏览器客户端不带 `Origin` 直接放行。
 
+### MCP 双时代版本协商
+
+- **legacy（`2025-06-18` / `2025-11-25`）**：沿用 `initialize`；`protocolVersion` 只回显服务端支持的版本（请求不支持时回落 `2025-11-25`，不会原样回显任意值）。后续请求可省略 `MCP-Protocol-Version` 头。
+- **modern（`2026-07-28`）**：请求头带 `MCP-Protocol-Version: 2026-07-28`，或在请求 `params._meta["io.modelcontextprotocol/protocolVersion"]` 声明版本；可调用 `server/discover` 获取 `resultType/supportedVersions/capabilities/_meta/instructions/ttlMs/cacheScope`。
+- 请求头或 `_meta` 携带不支持的版本：返回 JSON-RPC 错误 `-32022`（`data.supported` / `data.requested`）；请求头场景 HTTP 状态为 `400`。
+- `tools/list`、`tools/call`、`resources/*` 在 legacy 与 modern 下均可使用；没有版本头的旧客户端行为不变。
+
+### 错误状态
+
+- REST `/api/ai/tools/<name>/call`：参数/业务校验失败 `400`、只读令牌调用写工具 `403`、工具/文件不存在 `404`、重名/版本回退等冲突 `409`、文件系统等内部错误 `500`；响应体统一 `{ ok:false, error }`。
+- MCP 工具执行错误在结果里以 `isError: true` 返回（协议层错误仍按 JSON-RPC error）。
+
 ## 6. 安全与限制
 
 - 平台信任模型：**工具是可执行的代码**（无沙箱）。AI 令牌等同创建/删除工具的权限，请只在家庭内网使用，泄露后立即在网页「功能 → AI 接口」吊销。
-- `deploy_tool` 覆盖已有工具必须显式 `overwrite: true`，且覆盖前会把旧程序文件快照到 `data/backups/pre-overwrite/`；旧数据文件（`dataFiles` 声明 + 通用数据规则）保留。
-- `delete_tool` 必须 `confirm: true`（注销后工具目录被删除）。
+- **原子性**：同一工具 id 的部署/覆盖/更新文件/删除/重启/暂停经进程内串行锁排队；部署/更新在 `tools/` 同盘候选目录完成并校验通过后才原子替换，失败自动回滚旧目录与旧进程；临时目录（`.tmp-*`/`.old-*`）不会被扫描成工具或纳入磁盘清理。
+- **参数校验**：`deploy_tool` 必须显式传 `type`，所有工具参数按 `inputSchema` 校验（未知字段拒绝）；`deploy_tool` 覆盖已有工具必须显式 `overwrite: true`，且覆盖前会把旧程序文件快照到 `data/backups/pre-overwrite/`；旧数据文件（`dataFiles` 声明 + 通用数据规则）保留。
+- **删除备份**：`delete_tool`（以及网页删除）必须 `confirm: true`，删除前自动生成单工具备份 `data/backups/tools-<id>-<ts>.zip`（备份失败则中止删除）；备份保留份数遵循 `BACKUP_KEEP`。
+- **令牌存储**：`data/ai-tokens.json` 仅存 SHA-256 哈希与前缀，采用同目录临时文件 + fsync + rename 原子写；`lastUsedAt` 首次使用落盘、后续 60 秒节流。
 - 请勿用 AI 接口覆盖你不希望 AI 改动的现有工具（如带密钥 env 的积分仪表盘等）；覆盖会保留旧 `env`/`capabilities`/`dataFiles`，但会替换程序代码。

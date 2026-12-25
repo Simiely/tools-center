@@ -1,5 +1,27 @@
 # CHANGELOG.md
 
+## v0.15.0 (2026-12-25) · 安全/事务/并发加固 + MCP 双时代协议
+
+### 安全与一致性
+- **工具 id / 路径统一白名单（`lib/core/safe-path.js`）**：修复 `removeTool` 幽灵分支 `path.join(DIRS.tools, id)` 的路径穿越（`DELETE /api/tools` 与 MCP `delete_tool` 均可达）；扫描/备份/磁盘管理跳过 `.tmp-*`/`.old-*` 内部目录；写入逐段 lstat 拒绝符号链接穿越
+- **部署事务化（`lib/core/deploy.js` 重写）**：同一工具 id 经 `withToolLock` 串行；候选目录建在 `tools/` 同盘 → 携带旧数据（失败向上抛，不再空 catch 吞错）→ 替换前校验声明/站点入口/端口冲突 → 覆盖前快照 → 旧目录改名交换（失败回滚）→ 启动等健康；校验失败旧站/旧进程保持原样；临时/旧目录清理不残留
+- **删除自动备份**：`deleteToolSafe` 在删除前生成单工具备份 `data/backups/tools-<id>-<ts>.zip`，备份失败中止删除；网页删除与 AI `delete_tool` 共用
+- **参数校验**：`invokeAiTool` 按 `inputSchema` 做零依赖校验（必填/类型/枚举/范围/`additionalProperties:false`）；`deploy_tool` 不再在缺 `type` 时默认 `static`，防覆盖误伤
+- **令牌文件原子写**：`ai-tokens.json` 改用同目录临时文件 + fsync + rename；`lastUsedAt` 首次使用必落盘、后续 60s 节流，避免每次鉴权同步重写
+- **静态托管修正**：自定义 404 页不再套用 Range/206（无 `Content-Range`）；`/tool/<id>` 无尾斜杠 301 保留查询串（已有路由，回归覆盖）
+- **REST 错误映射**：AI 接口按 `status` 返回 400/403/404/409/500（fs 系统错误 500），OpenAPI 补全错误响应说明
+- **UI/死代码**：应用管理磁盘卡片 `static` 类型正确显示为 `static`；`restart/pause/resume` 文案改为「只有 app 型工具…」；移除 `MCP_TOOL_COUNT` 死代码与未用 import
+
+### MCP 双时代协议
+- **legacy**：`initialize` 只回显受支持版本（`2025-06-18` / `2025-11-25`），不支持的请求回落到 `2025-11-25`，不再原样回显任意字符串
+- **modern（2026-07-28）**：支持 `MCP-Protocol-Version: 2026-07-28` 请求头与 `_meta["io.modelcontextprotocol/protocolVersion"]`；新增 `server/discover`（`resultType/supportedVersions/capabilities/_meta/instructions/ttlMs/cacheScope`）
+- 请求头携带不支持的版本 → HTTP 400 + JSON-RPC `-32022`（`data.supported/requested`）；`_meta` 不支持同样 `-32022`；无请求头的旧客户端行为保持兼容
+
+### CI / 测试
+- `docker-build.yml` 的 lint 作业改为 Node 22 + `npm run check` + `npm test`（覆盖 `lib/mcp/*.js` 并跑全量测试）
+- 新增 `tests/hardening.test.mjs`；扩展 `tests/mcp-e2e.test.mjs` 覆盖路径穿越、事务回滚、并发锁、缺字段拒绝、删除备份、原子写/节流、MCP 版本协商与 discover、静态 301/404 Range、REST 错误状态；全量 `npm test` **143/143** 通过
+- 版本升至 `0.15.0`
+
 ## v0.14.0 (2026-12-25) · AI 接口（MCP + REST）+ `static` 静态站点托管
 
 ### 功能

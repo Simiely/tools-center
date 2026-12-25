@@ -45,7 +45,7 @@ function render() {
 
 // 注意:命名带 disk 前缀——与 cards.js 的 cardHtml(首页工具卡片)重名会覆盖,导致首页卡片渲染错乱
 function diskCardHtml(i) {
-  const typeTxt = i.type ? (i.type === "link" ? "link" : "app" + (i.port ? " :" + i.port : "")) : "—";
+  const typeTxt = i.type ? (i.type === "link" ? "link" : i.type === "static" ? "static" : "app" + (i.port ? " :" + i.port : "")) : "—";
   const progCol = `
     <div class="tc-col prog">
       <div class="tc-title">程序 <span class="tag">${typeTxt}</span>${kindBadge(i.kind)}</div>
