@@ -87,3 +87,23 @@ async function openCapDetail() {
   } catch (e) { $("capList").textContent = "加载失败"; }
 }
 function closeCap() { $("capMask").classList.remove("show"); }
+
+/* ---------- 工具打开：link 仅放行 http(s)，统一 noopener/noreferrer ---------- */
+/** 安全打开工具：link 必须是合法 http/https 地址；新窗口禁止携带 opener（防同源页面读取本页全局/存储） */
+function openToolTarget(t) {
+  if (!t) return;
+  let target = "";
+  if (t.type === "link") {
+    target = String(t.url || "").trim();
+    try {
+      const u = new URL(target);
+      if ((u.protocol !== "http:" && u.protocol !== "https:") || !u.hostname) throw new Error("bad");
+    } catch {
+      toast("链接无效（仅支持 http/https 地址）");
+      return;
+    }
+  } else {
+    target = "/tool/" + encodeURIComponent(t.id) + "/";
+  }
+  window.open(target, "_blank", "noopener,noreferrer");
+}

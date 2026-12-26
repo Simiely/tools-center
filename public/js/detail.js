@@ -27,7 +27,7 @@ function openDetail(t) {
 
 function closeDet() { $("detMask").classList.remove("show"); curDetail = null; }
 
-function openToolDetail() { if (curDetail) window.open(curDetail.type === "link" ? curDetail.url : "/tool/" + curDetail.id + "/", "_blank"); }
+function openToolDetail() { if (curDetail) openToolTarget(curDetail); }
 
 async function loadLog() {
   if (!curDetail) return;

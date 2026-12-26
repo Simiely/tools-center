@@ -21,6 +21,7 @@
 6. **子路径挂载**:反代 HTML 自动注入 `window.__BASE__="/tool/<id>"`;`/tool/<id>` 无尾斜杠 301 到带斜杠(相对路径才正确)——改 proxy/server 时别破坏这两条
 7. **删除运行中工具**:必须先 stop 子进程再删目录(Windows EBUSY);新增页面工具需遵守「子路径挂载约定」(相对路径 + `__BASE__` 前缀)
 8. **拖拽排序(v0.13.1,SortableJS)**:引擎在 `public/js/vendor/sortable.min.js`(零依赖单文件,MIT,铁律唯一豁免口);改 dnd/cards 时记住——①被拖元素若有 `transition` 必须 `.s-fallback{transition:none!important}`(否则拖图慢半拍)②**不要给拖图加 scale**(与 Sortable 的 translate 定位叠加产生位移偏差)③空组 `.grid:empty` 要 `min-height` 占位否则拖不进 ④拖后本地重渲染,不要调 load()(防抖 POST 未发出,GET 会读到旧顺序弹回原位)。完整方案见 docs/drag-drop.md
+9. **安全复审基线(v0.16.1)**:出站请求统一走 `lib/core/outbound-http.js`(禁止裸 fetch 抓用户 URL);`/api/files` 旧 path/JSON 直写已 410;工具进程生命周期统一走 `manager.reconcile`(可重入锁);zip 解压前先预检,恢复保留 `.pre-restore-*` 且扫描忽略——详见 `docs/security.md` 第 8 节与 `rules/常见坑.md` 12-14
 
 ## 约定
 

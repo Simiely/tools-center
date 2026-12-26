@@ -59,7 +59,7 @@ document.addEventListener("click", e => {
 
 /** 直接打开工具(app 反代 /link 新标签页) */
 function openTool(t) {
-  window.open(t.type === "link" ? t.url : "/tool/" + t.id + "/", "_blank");
+  openToolTarget(t);
 }
 
 /** 卡片上的暂停/恢复(不弹详情,直接切换) */
@@ -258,8 +258,7 @@ async function saveAdd() {
       if (spec.icon) body.icon = spec.icon;               // 用户手填了图标 → 直接用
       else {                                               // 未填 → 自动抓目标站 favicon(v0.12.6)
         try {
-          const r = await fetch("/api/favicon?url=" + encodeURIComponent(spec.url), { cache: "no-store" });
-          const fj = await r.json();
+          const fj = await apiFavicon.get(spec.url);
           if (fj && fj.ok && fj.icon) { body.icon = fj.icon; toast("已自动抓取网站图标"); }
         } catch {}  // 抓取失败静默降级(仍创建,无图标)
       }

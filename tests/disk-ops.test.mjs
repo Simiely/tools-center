@@ -255,7 +255,7 @@ test("zipToTool:覆盖升级保留数据文件(程序替换,数据放回)", asyn
     id: "upgrade-tool", name: "upgrade-tool", type: "app", cmd: ["node", "server.mjs"], port: 8164,
     dataFiles: ["*.db*", "wb-*.json"],
   }), "utf8");
-  fs.writeFileSync(path.join(newSrc, "server.mjs"), "// v2 upgraded", "utf8");
+  fs.writeFileSync(path.join(newSrc, "server.mjs"), "setInterval(() => {}, 60000);\n", "utf8");
   const { zipPackDir } = await import("../lib/core/zip.js");
   const { zipToTool } = await import("../lib/routes/tools-import.js");
   const buf = zipPackDir(newSrc, "toolRoot");
@@ -266,7 +266,7 @@ test("zipToTool:覆盖升级保留数据文件(程序替换,数据放回)", asyn
   assert.ok(fs.existsSync(path.join(oldDir, "credits.db-wal")), "升级后 wal 应保留");
   assert.ok(fs.existsSync(path.join(oldDir, "data", "history.json")), "升级后 data/history.json 应保留");
   // 程序更新
-  assert.equal(fs.readFileSync(path.join(oldDir, "server.mjs"), "utf8"), "// v2 upgraded", "server.mjs 应为新版");
+  assert.ok(fs.readFileSync(path.join(oldDir, "server.mjs"), "utf8").includes("setInterval"), "server.mjs 应为新版");
   // 数据声明(新 tool.json)仍生效 → 后续可清理
   const after = dataClassify.classifyDirFiles(oldDir, ["*.db*", "wb-*.json"]);
   assert.ok(after.data.some(f => f.rel === "credits.db"), "升级后数据仍被识别");
@@ -280,7 +280,7 @@ test("zipToTool:被 removed 标记(解除托管)的工具可重新导入恢复(�
   fs.writeFileSync(path.join(dir, "tool.json"), JSON.stringify({
     id: "revive-tool", name: "revive", type: "app", cmd: ["node", "server.mjs"], port: 8165,
   }), "utf8");
-  fs.writeFileSync(path.join(dir, "server.mjs"), "// v1", "utf8");
+  fs.writeFileSync(path.join(dir, "server.mjs"), "setInterval(() => {}, 60000);\n", "utf8");
   // 1. 标记为已解除托管
   lifecycle.markRemoved("revive-tool");
   registry.scanTools();

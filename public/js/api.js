@@ -108,6 +108,11 @@ const apiDisk = {
   },
 };
 
+/** 抓取目标站 favicon（管理员密码门；返回 { ok, icon }，抓不到 icon=null） */
+const apiFavicon = {
+  get: (url) => adminJson("/api/favicon?url=" + encodeURIComponent(url), { cache: "no-store" }),
+};
+
 /** 校验 manifest */
 async function apiValidate(manifest) {
   return (await fetch("/api/tools/validate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ manifest }) })).json();

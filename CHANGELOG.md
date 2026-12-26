@@ -1,5 +1,27 @@
 # CHANGELOG.md
 
+## v0.16.1 (2026-12-26) · scenario-walkthrough 复审修复（进程监督 / 出站安全 / 恢复事务）
+
+### 安全与一致性
+- **出站 HTTP 统一安全边界（`lib/core/outbound-http.js`）**：favicon 抓取与在线导入下载统一走 `fetchOutbound/downloadOutbound`——IPv4/IPv6 私网、环回、链路本地、CGNAT、组播、保留地址（含 IPv4-mapped / NAT64 / 6to4 / Teredo）全拦截；DNS 全量解析任一私网即拒；连接固定已验证 IP 防 DNS rebinding；逐跳校验重定向（最多 3 跳，拒绝 HTTPS→HTTP 降级）；超时与最大字节上限；HTTPS 代理不再跳过证书校验。`/api/favicon` 加入管理员密码门，前端改走 `X-Admin-Pass`
+- **读权限加固**：`read_tool_file` 在请求路径与 realpath 双检 `data`/`.env*`/声明文件，只读令牌遇符号链接目标、硬链接拒绝（防绕过读取敏感文件）
+- **link URL 白名单**：`registry.isValidLinkUrl/assertLinkUrl` 统一校验仅 `http/https` 且有 hostname，创建/更新/部署/AI 接口共用；前端 `openToolTarget` 新窗口统一 `noopener,noreferrer`
+- **清理旧旁路**：`POST /api/files` 仅保留「multipart 零输入 zip 部署」；JSON 直写、带 `path` 直写一律返回 `410` 并指引用统一事务入口
+- **防 zip 炸弹预检**：解压前读取中央目录，拒绝超限条目数/解压体积、绝对路径、`..`、符号链接、加密与 ZIP64
+
+### 进程监督与恢复事务
+- **进程监督/对账器（`lib/core/manager.js`）**：统一 `reconcile/reconcileAll/sync/startAll/waitHealthy/probeHealth`；配置指纹比对（端口/cmd/cwd/env/健康配置）、generation 防旧回调误判、停止等待真正退出、健康结果立即写回、崩溃指数退避有上限、连续失败标记 `error` 停止拉起；pause/resume/restart/reload 全部串行生效不重复拉起。per-tool 锁改为 `AsyncLocalStorage` 可重入异步锁（`lib/core/tool-lock.js`），避免事务内核自锁
+- **部署/更新事务（`lib/core/deploy.js runToolTransaction`）**：健康检查失败抛 `502` 并自动停新进程、换回旧目录、重启旧服务；更新前快照；删除先备份再停服
+- **备份/恢复事务**：`restoreFromZip` 校验候选后原子换入、失败回滚；`localRestore` 先快照再换入、恢复后重启 app 等健康、失败换回旧数据并恢复旧服务；`listBackups` 不混入内部快照，`pruneBackups` 用户备份与各类内部快照分开保留；`scanTools/scanDisk` 跳过 `.pre-restore-*`
+- **Git 导入**：改用统一事务内核校验/落位/健康/回滚，导入后排除 `.git`；`Dockerfile` 补充 `unzip git`
+- **磁盘清理**：按目录名或声明 id 查找，成功/失败双清 removed/paused，清理/恢复路由 await 监督器
+
+### 测试与文档
+- 新增 `tests/security-supervisor.test.mjs`（13 项）：出站私网拦截、监督器状态机、部署/备份/数据恢复回滚、read_tool_file 越权、link URL、zip 预检、`/api/files` 410、Git 导入
+- `npm run check` 61 文件通过；`npm test` **159/159** 通过；`check_repo.py` PASS
+- 更新 `README.md`、`AGENTS.md`、`DEVELOPMENT.md`、`docs/security.md`、`docs/ARCHITECTURE.md`、`docs/使用指南.md`、`docs/AI接口.md`、`rules/常见坑.md`；版本升至 `0.16.1`
+
+
 ## v0.16.0 (2026-12-25) · 管理接口密码门收紧 + 复制令牌修复 + 只读令牌限制
 
 ### 安全收紧

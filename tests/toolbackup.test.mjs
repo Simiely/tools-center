@@ -18,9 +18,11 @@ const tb = await import("../lib/core/toolbackup.js");
 function makeTool(id, content) {
   const dir = path.join(tmpTools, id);
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, "tool.json"), JSON.stringify({ id, name: id }), "utf8");
+  fs.writeFileSync(path.join(dir, "tool.json"), JSON.stringify({ id, name: id, type: "static" }), "utf8");
   fs.writeFileSync(path.join(dir, "code.js"), content, "utf8");
   fs.writeFileSync(path.join(dir, "data.json"), '{"accounts":["a"]}', "utf8"); // 模拟运行数据
+  fs.mkdirSync(path.join(dir, "site"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "site", "index.html"), "<h1>" + id + "</h1>", "utf8");
   return dir;
 }
 
@@ -47,7 +49,7 @@ test("restoreFromZip:备份→删除→恢复,代码与数据完整", async () =
   assert.ok(!fs.existsSync(path.join(tmpTools, "tool-a")), "删除成功");
 
   const list = tb.listToolBackups();
-  const r = tb.restoreFromZip(list[0].file, ["tool-a"]);
+  const r = await tb.restoreFromZip(list[0].file, ["tool-a"]);
   assert.deepStrictEqual(r.restored, ["tool-a"]);
   assert.deepStrictEqual(r.skipped, []);
 
@@ -57,21 +59,21 @@ test("restoreFromZip:备份→删除→恢复,代码与数据完整", async () =
   assert.ok(fs.existsSync(path.join(tmpTools, "tool-a", "tool.json")));
 });
 
-test("restoreFromZip:恢复不存在的工具 → skipped", () => {
+test("restoreFromZip:恢复不存在的工具 → skipped", async () => {
   const list = tb.listToolBackups();
-  const r = tb.restoreFromZip(list[0].file, ["tool-a", "ghost-tool"]);
+  const r = await tb.restoreFromZip(list[0].file, ["tool-a", "ghost-tool"]);
   assert.deepStrictEqual(r.restored, ["tool-a"]);
   assert.deepStrictEqual(r.skipped, ["ghost-tool"]);
 });
 
-test("restoreFromZip:目标已存在时自动备份现有目录(.pre-restore-)", () => {
+test("restoreFromZip:目标已存在时自动备份现有目录(.pre-restore-)", async () => {
   // 前置:第 3 个测试恢复 tool-a 时已产生 1 个 pre-restore;先清空再验证本次
   for (const n of fs.readdirSync(tmpTools)) if (n.startsWith("tool-a.pre-restore-")) fs.rmSync(path.join(tmpTools, n), { recursive: true, force: true });
 
   // 修改 tool-a 再恢复,应产生新的 .pre-restore 目录
   fs.writeFileSync(path.join(tmpTools, "tool-a", "code.js"), "MODIFIED", "utf8");
   const list = tb.listToolBackups();
-  tb.restoreFromZip(list[0].file, ["tool-a"]);
+  await tb.restoreFromZip(list[0].file, ["tool-a"]);
 
   const pre = fs.readdirSync(tmpTools).filter((n) => n.startsWith("tool-a.pre-restore-"));
   assert.strictEqual(pre.length, 1, "应有 1 个 pre-restore 备份");
@@ -79,10 +81,10 @@ test("restoreFromZip:目标已存在时自动备份现有目录(.pre-restore-)",
   assert.strictEqual(fs.readFileSync(path.join(tmpTools, "tool-a", "code.js"), "utf8"), "console.log('a')", "恢复后回到备份内容");
 });
 
-test("restoreFromZip:非法备份名/未指定工具报错", () => {
-  assert.throws(() => tb.restoreFromZip("not-exist.zip", ["tool-a"]), /备份不存在/);
+test("restoreFromZip:非法备份名/未指定工具报错", async () => {
+  await assert.rejects(() => tb.restoreFromZip("not-exist.zip", ["tool-a"]), /备份不存在/);
   const list = tb.listToolBackups();
-  assert.throws(() => tb.restoreFromZip(list[0].file, []), /未指定/);
+  await assert.rejects(() => tb.restoreFromZip(list[0].file, []), /未指定/);
 });
 
 test("deleteToolBackup:删除指定备份 zip(幂等)", () => {

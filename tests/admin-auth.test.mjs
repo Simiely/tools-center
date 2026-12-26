@@ -79,6 +79,7 @@ test("公开只读接口在设置密码后仍可访问；/api/admin/settings 等
     "/api/webdav",
     "/api/logs/whatever",
     "/api/tools/import/status/whatever",
+    "/api/favicon?url=http://127.0.0.1/",
   ];
   for (const u of protectedGets) {
     const r = await req(u);

@@ -40,7 +40,7 @@ initCapabilities()  ① 注册能力模块(browser/storage)
       ↓
 scanTools()         ② 扫描 tools/ 目录 → 构建注册表 Map
       ↓
-manager.startAll()  ③ 启动所有有效 app 型工具进程
+manager.startAll()  ③ 对账并启动所有有效 app 型工具进程
       ↓
 startHealthLoop()   ④ 30s 轮询健康检查(声明的 /health)
       ↓
@@ -60,7 +60,7 @@ scanTools(): loadManifest → normalizeManifest(V1自动映射V2)
       ↓
 validate(): id/name/端口段/runtime/能力白名单
       ↓
-manager.start(): spawn(工具进程,注入能力 env)
+manager.reconcile(tool): 比对配置指纹/进程状态 → spawn(工具进程,注入能力 env)
       ↓
 健康检查: GET /health → ok/down
       ↓
@@ -69,7 +69,7 @@ manager.start(): spawn(工具进程,注入能力 env)
 删除/重扫 → 优雅停止(SIGTERM→5s→SIGKILL)
 ```
 
-**关键文件**：`registry.js`（发现/校验/增删）+ `manager.js`（进程托管）+ `manifest.js`（声明解析）。
+**关键文件**：`registry.js`（发现/校验/增删）+ `manager.js`（进程监督/对账）+ `manifest.js`（声明解析）。
 
 ### ③ 能力生命周期（懒加载）
 
@@ -119,7 +119,7 @@ HTML 响应注入 __BASE__ = /tool/<id>(子路径挂载)
 
 ## 4. 模块职责表
 
-### lib/core/（内核层，15 模块）
+### lib/core/（内核层，16 模块）
 
 | 模块 | 行数 | 职责 | 依赖 |
 |---|---|---|---|
@@ -130,7 +130,8 @@ HTML 响应注入 __BASE__ = /tool/<id>(子路径挂载)
 | `git.js` | 76 | Git 仓库导入(浅克隆+工具识别+冲突防护) | config |
 | `manifest.js` | 70 | 声明解析：V1 tool.json 自动映射 V2 manifest | config |
 | `registry.js` | 256 | 注册表：扫描/校验/创建/删除（状态已迁 lifecycle） | manifest, capability, lifecycle |
-| `manager.js` | 167 | 进程托管：spawn/退避重启/优雅停止/健康检查 + 暂停联动 | config, registry, logger |
+| `manager.js` | 418 | 进程监督/对账：配置指纹、可重入锁内 reconcile、退避/连续失败、健康检查 + 暂停联动 | config, registry, logger, tool-lock |
+| `outbound-http.js` | 311 | 统一出站 HTTP 安全边界：私网/DNS 全量校验+固定 IP、逐跳重定向、超时/大小上限、代理证书校验 | 无 |
 | `proxy.js` | 111 | 反向代理 + link 302 + WebSocket 升级 + __BASE__ 注入 | config, registry |
 | `logger.js` | 85 | 工具日志：文件滚动 + 内存环形缓冲 + detachLog 释放 | config |
 | `disk-ops.js` | 105 | 存储管理：磁盘扫描分类(含挂载点识别)/物理清理(失败保留标记+错误透传)/恢复托管/先停进程再删 | config, registry, lifecycle, manager |
@@ -210,7 +211,7 @@ data/webdav.json       ← WebDAV 配置
 | GET | /api/admin/disk | 存储管理:磁盘残留清单(四类分类) |
 | POST | /api/admin/disk/clean | 清理残留目录(需密码,托管中先停进程) |
 | POST | /api/admin/disk/restore | 恢复托管 |
-| POST | /api/files | 文件/zip 上传 |
+| POST | /api/files | 零输入 zip 上传部署（旧 `path`/JSON 直写返回 410） |
 | GET | /tool/<id>/... | 工具反代入口 |
 
 ---

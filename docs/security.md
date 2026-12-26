@@ -120,7 +120,7 @@ chown -R 1000:1000 /mnt/usb2/Configs/tools-center /mnt/usb2/Configs/workbuddy-cr
 - 修改：`POST /api/admin/pass/change`（需旧密码，前端顶栏「密码」入口）
 - 遗忘：无找回机制，删除 `data/admin-pass.json` 后重启容器可重新设置
 - **v0.16.0 管理接口密码门**：设置密码后，以下接口必须携带 `X-Admin-Pass: <密码>` 请求头或 `body.pass`（兼容旧字段 `adminPass`），否则 `403 {ok:false,needAuth:true}`：
-  - `GET /api/admin/settings`、`GET /api/admin/disk`、`GET /api/admin/ai-tokens` 及对应写接口
+  - `GET /api/admin/settings`、`GET /api/admin/disk`、`GET /api/admin/ai-tokens`、`GET /api/favicon` 及对应写接口
   - 备份全家族：`/api/backup`、`/api/restore`、`/api/tools/backup`、`/api/tools/backup/restore`、`/api/tools/backup/download`
   - 应用管理：`/api/admin/disk/clean|clean-data|restore`、`/api/tools/meta`、`/api/tools/restore`、`/api/reload`
   - 运行时控制：`POST /api/tools/<id>/restart|pause|resume`、`POST /api/capabilities/<name>/ensure`
@@ -130,3 +130,15 @@ chown -R 1000:1000 /mnt/usb2/Configs/tools-center /mnt/usb2/Configs/workbuddy-cr
 - **前端不落盘**：网页把密码仅保存在内存变量中，通过 `X-Admin-Pass` 头发送；不写 localStorage/sessionStorage/Cookie，刷新页面即失效。这样同源静态工具页无法借用浏览器的自动 Cookie 调用管理接口。
 - **残余风险**：密码尝试暂无速率限制（scrypt 本身约 60ms/次）；静态工具页与主站仍同源，可读取公开工具列表/模块开关，但无法读写管理接口；如需更强隔离，可把静态站点放到独立端口/域名。
 - AI 只读令牌（`scope=read`）调用 `read_tool_file` 时禁止读取 `manifest.json`、`tool.json`、`.env*` 与 `data/` 目录，避免泄露声明文件中的 env 密钥与业务数据。
+
+
+---
+
+## 8. 出站请求与恢复事务（2026-12-26 复审加固）
+
+- **出站 HTTP**：favicon 抓取与 URL/ Git zip 导入统一经 `lib/core/outbound-http.js`（`fetchOutbound/downloadOutbound`）。默认拒绝私网/环回/链路本地/CGNAT/组播/保留地址（IPv4/IPv6 及映射、NAT64、6to4、Teredo），DNS 返回中任一私网地址即拒绝，连接固定解析后的已验证 IP 防 rebinding；重定向逐跳校验（≤3 跳，拒绝 HTTPS→HTTP 降级）；超时/大小上限；HTTPS 代理校验证书。`GET /api/favicon` 需管理员密码
+- **只读令牌**：`read_tool_file` 请求路径与 realpath 双检 `data/`、`.env*`、`manifest.json/tool.json`；只读令牌拒绝符号链接目标与硬链接（`nlink>1`）
+- **link 工具**：仅允许 `http/https` 且 hostname 非空的 URL；前端打开外链统一 `noopener,noreferrer`
+- **文件写入**：`POST /api/files` 旧 JSON/`path` 直写旁路返回 `410`，只保留零输入 zip 导入；zip 解压前预检中央目录（条目数/解压体积/路径/符号链接/加密/ZIP64）
+- **恢复事务**：`restoreFromZip` 与 `localRestore` 均「候选校验 → 停旧进程 → 快照/原子换入 → 重启并等健康 → 失败换回旧版并恢复服务」；恢复保留 `*.pre-restore-*` 目录（扫描忽略），内部快照不在备份列表展示且不挤占用户备份保留数
+- **合规边界**：上述措施只降低越权与误操作风险；工具代码仍在同一容器内以同一用户运行（见第 1、3 节），信任模型不变

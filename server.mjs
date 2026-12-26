@@ -12,7 +12,7 @@ import { sendJson } from "./lib/routes/helpers.js";
 
 await initCapabilities();   // 先注册能力模块(工具扫描时 checkCapabilities 依赖)
 scanTools();
-manager.startAll();
+manager.startAll().catch(() => {});
 manager.startHealthLoop();
 
 const server = http.createServer(async (req, res) => {

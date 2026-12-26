@@ -21,7 +21,8 @@ server.mjs(入口:组装 + 路由;对 /tool/<id> 无尾斜杠做 301 规范化)
 │                          createTool/removeTool(在线增删;removeTool 幽灵幂等兜底)
 ├── lib/core/lifecycle.js  生命周期状态:removedSet(已解除托管)/pausedSet(已暂停)持久化
 ├── lib/core/disk-ops.js   存储管理:磁盘扫描分类(托管/无效/解除/幽灵)/清理/恢复/先停进程再删
-├── lib/core/manager.js    进程托管(app 型):spawn(状态与 spec 解耦)/ 退避拉起 / SIGTERM→SIGKILL / 暂停联动 / 健康轮询
+├── lib/core/manager.js    进程监督/对账(app 型):配置指纹 / 可重入锁内 reconcile / 退避拉起 / SIGTERM→SIGKILL / 健康探测
+├── lib/core/outbound-http.js  出站 HTTP 安全边界(私网/DNS rebinding/重定向/大小超时)
 ├── lib/core/proxy.js      反代(app 型)/tool/<id>;HTML 响应自动注入 __BASE__;link 型 302;WS 升级
 ├── lib/core/logger.js     stdout/stderr → data/logs/<id>.log(按天滚动)+ 内存 200 行
 └── lib/core/config.js     常量:端口/超时/间隔/退避参数
@@ -38,6 +39,24 @@ public/js/                 前端六文件:api(请求)/ui(基础)/cards(渲染)/
 ## 三、关键决策与方案
 
 > 规划期的架构决策,一坑一篇(与 knowledge-base 同格式);开发中真踩坑后继续追加。
+
+## 问题:v0.16.1 为什么把进程生命周期收口为 manager.reconcile?
+
+**TL;DR**:pause/resume、配置变更、崩溃拉起、部署回滚都改同一份运行状态,只有单入口对账才能避免双进程和自锁。
+
+- 问题:旧实现里路由、部署事务、备份恢复各自调 start/stop,并发下出现配置改了不重启、pause 后被拉起、事务内核持锁再调 manager 死锁
+- 根因:生命周期修改入口分散且锁不可重入,状态判定与进程真实状态脱节
+- 解决:`manager.reconcile(tool)` 在可重入 per-tool 锁内比较配置指纹与真实进程并统一 spawn/stop/probeHealth;失败回滚也走同一入口
+- 预防:新增生命周期操作先加锁内对账,不要绕过 manager 直接 spawn/kill
+
+## 问题:v0.16.1 为什么出站请求要统一走 outbound-http.js?
+
+**TL;DR**:favicon 与 URL 导入是会接触用户提供地址的服务端请求,裸 fetch 无法从根上防 SSRF/DNS rebinding/重定向降级。
+
+- 问题:旧代码各自抓取 URL,只做字符串判断,可被内网地址、DNS 重绑定、302 跳私网或 HTTPS→HTTP 降级绕过
+- 根因:出站校验分散在各模块,没有统一的 DNS 全量校验与连接固定 IP 边界
+- 解决:零依赖 `lib/core/outbound-http.js` 统一处理私网/保留地址拦截、DNS all 解析校验、固定 IP、逐跳重定向、超时/大小上限与代理证书校验;`/api/favicon` 加密码门
+- 预防:任何服务端出站请求(含 Git/WebDAV 扩展)必须复用 `outbound-http.js`,禁止裸 fetch 抓用户 URL
 
 ## 问题:为什么单容器 + 子进程,而非"每工具一容器"?
 
