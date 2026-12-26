@@ -256,3 +256,15 @@ docker compose pull && docker compose up -d --force-recreate   # 一条连着执
 | `EDGE_DEBUG_PORT` | 9222 | 浏览器调试端口 |
 | `EDGE_USER_DATA` | /tmp/cap-browser | headless 数据目录 |
 | `CHROME_PATH` | 系统默认 | headless 浏览器路径（覆盖默认） |
+
+---
+
+## 附录 C：v0.18.0 安全冗余相关环境变量与镜像固定建议
+
+- `BACKUP_MIRROR_DIR`（可选）：离卷备份镜像目录（如 `/mnt/usb3/tools-center-backup`）；设置后备份 zip 与覆盖前快照会镜像到其下 `tool-backups/`、`pre-overwrite/`，离卷失败只返回 warning 不阻塞本地备份。
+- `AI_WRITE_RATE_LIMIT`（可选，默认 `120`）：每个 AI 令牌每分钟允许的写工具调用次数，超出返回 `429 rate_limited`。
+- **NAS 升级安全**：
+  1. 生产 compose 不建议长期使用漂移的 `:main`，可固定到发布 tag（工作流在推送 `v*` tag 时产出 semver 标签）或镜像 digest（`ghcr.io/simiely/tools-center@sha256:<digest>`）。
+  2. 升级前保留当前已知可用镜像 tag/digest，并确认 `tools`、`data` 两个卷已挂载且 `BACKUP_MIRROR_DIR`（若配置）位于不同物理卷。
+  3. 升级后先验证 `GET /api/version`、网页正常、已有工具健康；如异常可用旧 tag/digest 回滚镜像，`data/` 中的 `tool-meta.json`、`audit/`、`backups/` 为向后兼容新增文件。
+  4. 恢复演练：在非高峰时段对单个测试工具执行「删除（自动备份 + sha256/离卷镜像）→ 从备份恢复 → 校验健康」，确认 `rollbackHealthy`/恢复结果真实后再用于生产。

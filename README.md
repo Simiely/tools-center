@@ -2,14 +2,14 @@
 
 把你写的各种轻量小工具(积分仪表盘、购书工作台、脚本服务…)以 **"放目录 + 写 `manifest.json`"** 的方式统一挂载到一个入口,统一托管进程,常驻在你的 NAS 上。
 
-> **当前状态:v0.17.0**——AI 接口(MCP 双时代 2025 legacy + 2026-07-28 modern/REST)与 **`static` 静态站点托管**：外部 AI（如 NAS 上的 DeepSeek Harness）用令牌自建展示网页/app 工具，浏览器直接打开。v0.17.0 新增 **AI 只读数据源**：app 工具可在 `manifest.json` 声明 `ai.read`（版本化契约），AI 通过 `list_tools.dataSources` 发现、`read_tool_data` 或 MCP `tc://tools/<id>/data/<source>` 只读读取（固定本机 GET、禁重定向、5 秒超时、512KB 上限、不转发令牌）。详见 [`CHANGELOG.md`](CHANGELOG.md)、[`docs/AI接口.md`](docs/AI接口.md)、[`docs/security.md`](docs/security.md) 与 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)。
+> **当前状态:v0.18.0**——AI 接口(MCP 双时代 2025 legacy + 2026-07-28 modern/REST)与 **`static` 静态站点托管**：外部 AI（如 NAS 上的 DeepSeek Harness）用令牌自建展示网页/app 工具，浏览器直接打开。v0.18.0 重点补齐 **AI 写路径安全冗余**：令牌默认 `scope=author` + 工具归属（不能改人工/其他令牌工具、不能删除）、`revision/expectedRevision` 乐观并发（409 冲突不落盘）、回滚结果可验证（不再假阳性）、备份 `.sha256` + 离卷镜像 `BACKUP_MIRROR_DIR`、写审计/`requestId` 幂等/写限流；`npm test` 自动发现测试，全量 181 项通过。详见 [`CHANGELOG.md`](CHANGELOG.md)、[`docs/AI接口.md`](docs/AI接口.md)、[`docs/security.md`](docs/security.md) 与 [`docs/架构梳理.md`](docs/架构梳理.md)。
 
 ## 核心特性
 
 - **统一入口**:一个地址进首页,`/tool/<id>` 直达各工具(HTTP 反代 + WebSocket 升级)
 - **声明式接入**:工具只写 `manifest.json` 声明需求(运行时/能力/入口),平台负责装配环境
 - **三种工具类型**:`app`(托管进程)/ `link`(跳转)/ **`static`**(静态站点,零进程零端口,SPA 回退/ETag/Range/防路径穿越)
-- **AI 接口(MCP + REST)**:`POST /mcp`(Streamable HTTP,DeepSeek Harness 等远程 MCP 客户端可直连)+ `/api/ai/*`;内置生成 256 位长密令(`tc_ai_…`,只显示一次,SHA-256 存哈希,可多把轮换/吊销,scope=write/read),外部 AI 可自建/更新/删除/查日志工具;网页「功能 → AI 接口」管理令牌与 `PUBLIC_BASE_URL`
+- **AI 接口(MCP + REST)**:`POST /mcp`(Streamable HTTP,DeepSeek Harness 等远程 MCP 客户端可直连)+ `/api/ai/*`;内置生成 256 位长密令(`tc_ai_…`,只显示一次,SHA-256 存哈希,可多把轮换/吊销,scope=author/read/write,默认 author),外部 AI 可自建/更新自己的工具、查日志；删除与人工工具管理需 write 管理员令牌;网页「功能 → AI 接口」管理令牌与 `PUBLIC_BASE_URL`
 - **能力模块(可插拔)**:`browser`(浏览器桥,Edge/headless 双后端)/ `storage`(数据目录+备份),懒加载按需启动、空闲 600s 回收
 - **进程托管**:崩溃自动拉起(退避 1s→30s)/ 健康检查 / 日志聚合(滚动+内存缓冲)
 - **生命周期控制**:卡片上一键 ⏸ 暂停(不再自动拉起)/ ▶ 恢复 / ↻ 重启;点击卡片直接打开工具

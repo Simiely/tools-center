@@ -1,5 +1,42 @@
 # CHANGELOG.md
 
+## v0.18.0 (2026-12-26) · 安全冗余与并发控制（按《Refactoring》第 2 版计划执行）
+
+### 安全网 / 门禁
+- `npm test` 从手工枚举文件改为自动发现 `node --test --test-concurrency=1 "tests/*.test.mjs"`，此前漏掉的 `tests/ai-data.test.mjs` 及后续新增测试自动纳入默认门禁。
+- 全量检查：`npm run check` 通过；`npm test` **181/181** 通过（原 169 + 新增 tool-revision / ai-safety / backup-mirror / ai-write-safety）。
+
+### 行为保持重构
+- `runToolTransaction` 抽出 `restoreDeployState`（先行为保持，后增强回滚校验）。
+- 新增 `lib/ai/policy.js` 统一 AI 调用策略（作用域/归属校验）；新增纯函数 `lib/core/tool-revision.js`（`sha256:` 程序文件 revision）；`lib/core/ai-tools.js` 移动为 `lib/ai/tools.js`，引用同步更新。
+
+### 回滚结果可验证（不再假阳性）
+- 新增 `lib/core/tool-health.js`：回滚后等待旧服务真实健康；`restoreDeployState` 返回 `attempted/rolledBack/rollbackHealthy/rollbackError/manualInterventionRequired`，失败保留 `.old-*`/快照现场；修复交换失败分支未换回旧目录的问题。
+- `restoreFromZip` 与 `localRestore` 同样校验恢复后健康；REST 错误响应与 MCP `structuredContent` 附带回滚结果字段（502 带 `manualInterventionRequired`）。
+
+### 权限边界（author 作用域 + 工具归属）
+- `ai-tokens` scope 支持 `read|author|write`，缺省/空默认 `author`，非法显式 scope 返回 400；未知/历史 scope fail-closed 为 `read`。
+- 新增 `lib/core/tool-meta.js`（`data/tool-meta.json` 原子写 sidecar，记录 AI 创建归属 `owner/ownerTokenId`，无记录默认 human）。
+- `author`：只读 + 新建 + 更新/覆盖/重启自己令牌创建的工具；不能删除，不能改人工或其他令牌工具（403）。`write` 保留管理员兼容。`deployTool`/`updateToolFiles`/`deleteToolSafe`/`restartToolSafe` 在锁内校验归属；`read_tool_file` 对所有令牌均限制敏感路径。
+- `publicTool`/`listToolsForAi`/部署/更新结果返回 `owner` 与 `revision`；前端令牌下拉默认 `author`，选项 `author/read/write`。
+
+### 版本并发（revision / expectedRevision）
+- `author` 对已有工具的覆盖/更新必须传 `expectedRevision`：缺失 `409 revision_required`，不等 `409 revision_conflict` + `currentRevision`，冲突在写盘前拒绝；`write` 管理员可选（提供时必须匹配）。`data/` 运行时数据变化不影响 revision。
+- `delete_tool`/`deploy_tool`/`update_tool_files` schema 增加 `expectedRevision`；MCP 错误 `structuredContent` 含 `code/currentRevision`。
+
+### 备份冗余与校验
+- 新增 `lib/core/backup-mirror.js` 与 `CONFIG.BACKUP_MIRROR_DIR`（env `BACKUP_MIRROR_DIR`，可选）：备份 zip 写 `.sha256` sidecar，并镜像 zip 与覆盖前快照到离卷目录 `tool-backups/`、`pre-overwrite/`；离卷失败只进 warnings 不阻塞。
+- `restoreFromZip` 恢复前校验 sidecar 完整性，失败 400 拒绝恢复；旧备份无 sidecar 兼容；delete 备份清理同步删除 sidecar 与镜像；返回 `sha256/mirror/mirrorFile/warnings`。
+
+### 写审计 / 幂等 / 限流
+- 新增 `lib/core/audit.js`：写工具调用追加 `data/audit/ai-writes.jsonl`（令牌、工具、`requestId`、成败、耗时、错误码、回滚字段、revision；不记文件内容）。
+- `deploy_tool`/`update_tool_files`/`restart_tool`/`delete_tool` 支持可选 `requestId`（≤128）：同一令牌+工具+操作 10 分钟内回放首次结果（内存态，进程重启失效），回放不计限流。
+- 每令牌写调用限流默认 120 次/分钟（env `AI_WRITE_RATE_LIMIT`），超限 `429 code=rate_limited`。
+
+### DSH 插件 / 文档 / 部署
+- `dsh-plugin-tools-center` 0.3.0 对齐：默认引导 `scope=author`；`list` 返回 `revision/owner`；写前自动取最新 revision 并带 `expectedRevision`；409 revision 冲突只报错不自动重试；403/429/502 提示更新；`verify.mjs` 28 项通过。
+- 更新 `docs/AI接口.md`、`docs/security.md`、`docs/架构梳理.md`、`README.md`、`docs/deploy-nas.md`、`docker-compose.nas.example.yml`；Docker 工作流在 `v*` tag 时产出 semver 镜像标签，NAS 部署建议固定镜像 tag/digest 并保留上一个已知可用版本回滚。
+
 ## v0.17.0 (2026-12-26) · AI 只读数据源（manifest.ai + read_tool_data + MCP Resources）
 
 ### 新增

@@ -15,8 +15,11 @@
 
 - `{BASE}` = 平台对外地址（如 `http://192.168.2.1:2626`；平台设置里可配 `PUBLIC_BASE_URL`，影响返回的浏览器 URL）。
 - **鉴权**：请求头 `Authorization: Bearer tc_ai_...`（在网页「功能 → AI 接口」生成；明文只显示一次）。
-  - `scope=write`：调用全部工具（建议给自建 agent）
-  - `scope=read`：只能调用只读工具（`get_guide`/`list_tools`/`read_tool_file`/`read_tool_data`/`get_logs`）；`read_tool_file` 不能读取 `manifest.json`、`tool.json`、`.env*` 与 `data/` 目录（防泄露 env 密钥/业务数据），并拒绝符号链接目标与硬链接（`nlink>1`）绕过；`read_tool_data` 只按工具声明的白名单数据源读取，不接收调用方路径/URL
+  - `scope=author`（**默认推荐给自建 agent**）：可调用只读工具，并可新建工具、更新/覆盖/重启**由同一令牌创建**的工具；不能删除工具，不能修改人工工具或其他令牌创建的工具（403）；新建成功后平台在 `data/tool-meta.json` 记录 `owner: "ai"` 与 `ownerTokenId`
+  - `scope=write`：调用全部工具（管理员兼容；可管理人工工具与删除工具，慎用）
+  - `scope=read`：只能调用只读工具（`get_guide`/`list_tools`/`read_tool_file`/`read_tool_data`/`get_logs`）
+  - `read` 与 `author` 令牌的 `read_tool_file` 不能读取 `manifest.json`、`tool.json`、`.env*` 与 `data/` 目录（防泄露 env 密钥/业务数据），并拒绝符号链接目标与硬链接（`nlink>1`）绕过；管理员 `write` 令牌保持原有读取能力；`read_tool_data` 只按工具声明的白名单数据源读取，不接收调用方路径/URL
+  - 令牌默认作用域为 `author`；显式传入非法 scope 会被拒绝；历史/未知 scope 按 `read` fail-closed 处理
   - 可生成多把命名令牌（`dsh-nas`、`4070s-agent`）并存、轮换、吊销；吊销后立即 401
 - **AI 配置里不要填管理员密码**，只用 AI 令牌。
 
@@ -47,14 +50,14 @@
 | 工具 | 读写 | 作用 |
 |---|---|---|
 | `get_guide` | 只读 | 读取本规范 |
-| `list_tools` | 只读 | 列出已有工具（含浏览器访问 URL 与运行状态）；声明了 `ai.read` 的工具附带 `dataSources`（`id/title/description/format`），非法声明附带 `aiError` |
-| `deploy_tool` | 写 | 创建/覆盖工具并返回浏览器 URL。展示网页用 `static`，需后端才用 `app`，外链用 `link`；app 型可带 `ai` 声明只读数据源 |
-| `update_tool_files` | 写 | 增量写入 `put` / 删除 `remove` 文件；static 即时生效，app 自动重启并等健康检查 |
-| `read_tool_file` | 只读 | 读取工具文件（≤512KB；二进制返回 base64），迭代前确认现状；只读令牌禁读声明文件/`.env`/`data/`，拒绝符号链接/硬链接绕过 |
+| `list_tools` | 只读 | 列出已有工具（含浏览器访问 URL、运行状态、`revision` 与 `owner`）；声明了 `ai.read` 的工具附带 `dataSources`（`id/title/description/format`），非法声明附带 `aiError` |
+| `deploy_tool` | 写 | 创建/覆盖工具并返回浏览器 URL、`revision`、`owner`。展示网页用 `static`，需后端才用 `app`，外链用 `link`；app 型可带 `ai` 声明只读数据源；覆盖已有工具需 `expectedRevision`（`author` 必填；管理员可选） |
+| `update_tool_files` | 写 | 增量写入 `put` / 删除 `remove` 文件；static 即时生效，app 自动重启并等健康检查；需带 `expectedRevision`（`author` 必填；管理员可选）并返回最新 `revision` |
+| `read_tool_file` | 只读 | 读取工具文件（≤512KB；二进制返回 base64），迭代前确认现状；`read`/`author` 令牌禁读声明文件/`.env`/`data/`，拒绝符号链接/硬链接绕过 |
 | `read_tool_data` | 只读 | 读取工具声明的只读业务数据源（`tool` + `source`）：固定 GET `127.0.0.1:<工具端口>` 的声明路径，返回稳定信封；见下文「AI 只读数据源」 |
 | `get_logs` | 只读 | 读取 app 工具最近日志（默认 100 行，最多 500） |
-| `restart_tool` | 写 | 重启 app 工具并等健康检查 |
-| `delete_tool` | 破坏性 | 删除/注销工具，必须传 `confirm: true` |
+| `restart_tool` | 写 | 重启 app 工具并等健康检查（受归属校验：`author` 仅能重启自己的工具） |
+| `delete_tool` | 破坏性 | 删除/注销工具，必须传 `confirm: true`；受归属校验（`author` 不能删除，管理员 `write` 可选传 `expectedRevision`） |
 
 ### deploy_tool 参数
 
@@ -67,6 +70,8 @@
   "icon": "🌐",               // 可选 emoji
   "group": "工具",             // 可选，默认 工具
   "overwrite": false,         // 覆盖已有工具时必须 true（覆盖前自动快照旧程序文件，数据文件保留）
+  "expectedRevision": "sha256:...", // 覆盖已有工具时必填（author）/可选（write）：目标当前 revision；并发变化返回 409 revision_conflict
+  "requestId": "req-20261226-001",   // 可选：写操作幂等键（同一令牌+工具+操作，10 分钟内重复调用回放首次结果，不重复执行）
   "files": [                  // static/app 必填
     { "path": "index.html", "content": "<!DOCTYPE html>..." },
     { "path": "assets/app.js", "content": "..." },
@@ -96,7 +101,9 @@
   "name": "我的页面",
   "url": "http://192.168.2.1:2626/tool/my-page/",  // 直接给用户在浏览器打开
   "healthy": null,   // app 型为 true/false（8 秒内是否探测到 health 200）
-  "files": 2
+  "files": 2,
+  "revision": "sha256:...", // 部署后的内容 revision（见下）
+  "owner": "ai"              // human | ai
 }
 ```
 
@@ -225,14 +232,22 @@ curl -s http://192.168.2.1:2626/mcp \
 
 ### 错误状态
 
-- REST `/api/ai/tools/<name>/call`：参数/业务校验失败 `400`、只读令牌调用写工具 `403`、工具/文件不存在 `404`、重名/版本回退等冲突 `409`、文件系统等内部错误 `500`；响应体统一 `{ ok:false, error }`。
-- MCP 工具执行错误在结果里以 `isError: true` 返回（协议层错误仍按 JSON-RPC error）。
+- REST `/api/ai/tools/<name>/call`：参数/业务校验失败 `400`、作用域/归属不允许 `403`、工具/文件不存在 `404`、版本/并发冲突 `409`、写限流 `429`、文件系统等内部错误 `500`、写后回滚不健康等 `502`（带 `manualInterventionRequired`）；响应体统一 `{ ok:false, error, code? , currentRevision?, rolledBack?, rollbackHealthy?, rollbackError?, manualInterventionRequired? }`。
+  - `409` 的 `code`：`revision_required`（`author` 对已有工具覆盖/更新时未传 `expectedRevision`）或 `revision_conflict`（传入的 revision 已过期，附 `currentRevision`）；客户端应先重新 `list_tools` 获取最新 revision，人工核对后重试，**不要自动重试**。
+  - `429` 的 `code` 为 `rate_limited`：每个令牌写调用默认 120 次/分钟（可用 `AI_WRITE_RATE_LIMIT` 调整），`requestId` 回放不重复计数。
+  - `502` 的 `manualInterventionRequired: true` 表示自动回滚未完全成功，需要人工介入检查保留的 `.old-*` 目录/快照。
+- MCP 工具执行错误在结果里以 `isError: true` 返回；`structuredContent` 同样携带 `code/currentRevision/rolledBack/rollbackHealthy/rollbackError/manualInterventionRequired` 等字段（协议层错误仍按 JSON-RPC error）。
+- **并发控制与 revision**：`revision` 是工具程序文件（manifest、`tool.json`、代码；排除 `data/`、`.git`、`node_modules` 等）的 `sha256:` 摘要，写入后返回；`data/` 运行时数据变化不影响 revision。`author` 对已有工具的 `deploy_tool(overwrite:true)` 与 `update_tool_files` 必须带 `expectedRevision`；`write` 令牌可选（提供时必须匹配）；冲突时不落盘。
+- **写审计与幂等**：写工具调用会向 `data/audit/ai-writes.jsonl` 追加一行 JSON（令牌 id/scope、工具、`requestId`、成败、耗时、错误码、回滚字段、revision 等；不记录文件内容）；写操作支持可选 `requestId`（最长 128），同一令牌+工具+操作的相同 `requestId` 10 分钟内回放首次结果（内存态；进程重启后失效）。
+- **回滚结果可验证**：部署/恢复失败时只有旧程序目录成功恢复且旧服务重新健康（或无需运行）才报告 `rolledBack:true`；否则返回 `rolledBack:false`、`rollbackHealthy:false`、`manualInterventionRequired:true` 并保留 `.old-*`/快照现场。
 
 ## 6. 安全与限制
 
-- 平台信任模型：**工具是可执行的代码**（无沙箱）。AI 令牌等同创建/删除工具的权限，请只在家庭内网使用，泄露后立即在网页「功能 → AI 接口」吊销。
+- 平台信任模型：**工具是可执行的代码**（无沙箱）。请只在家庭内网使用，令牌泄露后立即在网页「功能 → AI 接口」吊销。推荐给 AI 的令牌使用 `scope=author`（只可新建/更新自己创建的工具，不能删除或改人工工具）；`scope=write` 仅作为管理员兼容权限。
 - **原子性**：同一工具 id 的部署/覆盖/更新文件/删除/重启/暂停经进程内串行锁排队；部署/更新在 `tools/` 同盘候选目录完成并校验通过后才原子替换，失败自动回滚旧目录与旧进程；临时目录（`.tmp-*`/`.old-*`）不会被扫描成工具或纳入磁盘清理。
 - **参数校验**：`deploy_tool` 必须显式传 `type`，所有工具参数按 `inputSchema` 校验（未知字段拒绝）；`deploy_tool` 覆盖已有工具必须显式 `overwrite: true`，且覆盖前会把旧程序文件快照到 `data/backups/pre-overwrite/`；旧数据文件（`dataFiles` 声明 + 通用数据规则）保留。
-- **删除备份**：`delete_tool`（以及网页删除）必须 `confirm: true`，删除前自动生成单工具备份 `data/backups/tools-<id>-<ts>.zip`（备份失败则中止删除）；备份保留份数遵循 `BACKUP_KEEP`。
+- **删除备份**：`delete_tool`（以及网页删除）必须 `confirm: true`，删除前自动生成单工具备份 `data/backups/tools-<id>-<ts>.zip` 及同名 `.sha256` 校验文件（备份失败则中止删除）；备份保留份数遵循 `BACKUP_KEEP`。
+- **备份冗余**：若配置 `BACKUP_MIRROR_DIR`，备份 zip 与覆盖前快照会镜像到该离卷目录（`tool-backups/`、`pre-overwrite/`）；离卷失败只产生 warning 不阻塞主流程。恢复时若存在 `.sha256` sidecar 会先校验完整性，校验失败拒绝恢复；旧版备份无 sidecar 仍可恢复（向后兼容）。
+- **归属记录**：`data/tool-meta.json`（sidecar，原子写）只记录 AI 创建的工具归属；无记录视为 `human`。人工网页端删除/新建工具不登记 AI 归属，删除时会清理 sidecar 记录。
 - **令牌存储**：`data/ai-tokens.json` 仅存 SHA-256 哈希与前缀，采用同目录临时文件 + fsync + rename 原子写；`lastUsedAt` 首次使用落盘、后续 60 秒节流。
 - 请勿用 AI 接口覆盖你不希望 AI 改动的现有工具（如带密钥 env 的积分仪表盘等）；覆盖会保留旧 `env`/`capabilities`/`dataFiles`，但会替换程序代码。

@@ -15,6 +15,9 @@
 services:
   web:
     # 镜像: GitHub CI 自动构建并推送(push main 触发), 标签 :main 随 main 分支更新
+    # 生产建议固定版本: 可改成 semver tag(推送 v* tag 时生成)或 digest:
+    #   image: ghcr.io/simiely/tools-center@sha256:<digest>
+    # 升级前记下旧 tag/digest 以便回滚
     image: ghcr.io/simiely/tools-center:main
     container_name: tools-center
 
@@ -39,6 +42,10 @@ services:
       # 管理员密码: 首次访问网页时弹窗设置(存 sha256, 不落明文)。
       # 也可用环境变量预设:
       # - ADMIN_PASSWORD=${ADMIN_PASSWORD:-}
+      # (可选, v0.18.0) 离卷备份镜像目录: 备份 zip 与覆盖前快照额外镜像到此目录(不同物理盘更佳)
+      # - BACKUP_MIRROR_DIR=/mnt/usb3/tools-center-backup
+      # (可选, v0.18.0) 每个 AI 令牌每分钟写调用上限, 默认 120
+      # - AI_WRITE_RATE_LIMIT=120
 
     # 关键: 绕过路由器上的 Clash fake-ip DNS(198.18.x.x 假地址)。
     # iStoreOS/OpenWrt 开 fake-ip 模式时, 容器默认 DNS 拿到假 IP 会超时。

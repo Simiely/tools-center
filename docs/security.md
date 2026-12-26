@@ -137,9 +137,23 @@ chown -R 1000:1000 /mnt/usb2/Configs/tools-center /mnt/usb2/Configs/workbuddy-cr
 ## 8. 出站请求与恢复事务（2026-12-26 复审加固）
 
 - **出站 HTTP**：favicon 抓取与 URL/ Git zip 导入统一经 `lib/core/outbound-http.js`（`fetchOutbound/downloadOutbound`）。默认拒绝私网/环回/链路本地/CGNAT/组播/保留地址（IPv4/IPv6 及映射、NAT64、6to4、Teredo），DNS 返回中任一私网地址即拒绝，连接固定解析后的已验证 IP 防 rebinding；重定向逐跳校验（≤3 跳，拒绝 HTTPS→HTTP 降级）；超时/大小上限；HTTPS 代理校验证书。`GET /api/favicon` 需管理员密码
-- **只读令牌**：`read_tool_file` 请求路径与 realpath 双检 `data/`、`.env*`、`manifest.json/tool.json`；只读令牌拒绝符号链接目标与硬链接（`nlink>1`）
+- **只读/author 令牌**：`read_tool_file` 请求路径与 realpath 双检 `data/`、`.env*`、`manifest.json/tool.json`；`read` 与 `author` 令牌拒绝符号链接目标与硬链接（`nlink>1`）；管理员 `write` 令牌保持原有读取能力
 - **link 工具**：仅允许 `http/https` 且 hostname 非空的 URL；前端打开外链统一 `noopener,noreferrer`
 - **文件写入**：`POST /api/files` 旧 JSON/`path` 直写旁路返回 `410`，只保留零输入 zip 导入；zip 解压前预检中央目录（条目数/解压体积/路径/符号链接/加密/ZIP64）
 - **恢复事务**：`restoreFromZip` 与 `localRestore` 均「候选校验 → 停旧进程 → 快照/原子换入 → 重启并等健康 → 失败换回旧版并恢复服务」；恢复保留 `*.pre-restore-*` 目录（扫描忽略），内部快照不在备份列表展示且不挤占用户备份保留数
 - **AI 只读数据源（v0.17）**：`read_tool_data` / MCP `tc://tools/<id>/data/<source>` 只读取 `manifest.ai.read` 白名单声明，不接收调用方 URL/路径；路径校验拒绝 `..`、`?`、`#`、`%`、点开头隐藏段、协议/主机/端口与连续斜杠；执行器仅访问 `127.0.0.1:<工具端口>`，固定 GET、禁止重定向、5 秒超时、512KB 上限、`Content-Type` 白名单，不转发调用方 `Authorization`/`Cookie`；非法/静态/未运行声明 fail closed，非法声明只关闭该工具 AI 读取并返回 `aiError`，不影响工具托管
 - **合规边界**：上述措施只降低越权与误操作风险；工具代码仍在同一容器内以同一用户运行（见第 1、3 节），信任模型不变
+
+---
+
+## 9. AI 写路径安全冗余（v0.18.0，2026-12-26）
+
+按 Fowler《Refactoring》第 2 版的安全网方法补齐「AI 误操作不破坏已有程序」的边界：
+
+- **令牌作用域与归属**：新令牌默认 `scope=author`，语义是「只读 + 新建 + 更新/覆盖/重启自己令牌创建的工具」，不能删除、不能改人工或其他令牌的工具（403）。`scope=write` 仅作为管理员兼容权限；`scope=read` 仍仅只读。归属记录在 `data/tool-meta.json`（`owner: human|ai`，无记录默认 human），在部署/更新/删除/重启的锁内 `check` 阶段校验，不在锁外 TOCTOU。
+- **乐观并发控制**：`revision` 是程序文件（manifest/tool.json/代码，排除 `data/` 等）的 `sha256:` 摘要；`author` 对已有工具的覆盖/更新必须带 `expectedRevision`（缺 `409 revision_required`，过期 `409 revision_conflict` 并附 `currentRevision`）。冲突时在写入任何文件前拒绝，避免盲目覆盖并发修改。`write` 令牌可选但提供时必须匹配。
+- **回滚结果可验证**：`restoreDeployState` 返回真实结果（`attempted/rolledBack/rollbackHealthy/rollbackError/manualInterventionRequired`）；只有旧目录恢复成功且旧服务重新健康（或无需运行）才算回滚成功，失败保留 `.old-*`/快照现场并要求人工介入，错误响应/MCP `structuredContent` 携带这些字段，不提前写“已回滚旧版本”。
+- **备份冗余与校验**：备份 zip 写 `<zip>.sha256` sidecar；若配置 `BACKUP_MIRROR_DIR`，备份 zip 与覆盖前快照镜像到离卷目录（`tool-backups/`、`pre-overwrite/`），离卷失败只告警不阻塞本地备份。恢复时若存在 sidecar 先校验完整性，篡改/损坏拒绝恢复（无 sidecar 的旧备份兼容）。
+- **写审计/幂等/限流**：写工具调用写入 `data/audit/ai-writes.jsonl`（不记录文件内容）；支持 `requestId` 幂等（同一令牌+工具+操作 10 分钟内回放首次结果，内存态）；每令牌写调用默认 120 次/分钟（`AI_WRITE_RATE_LIMIT` 可调），超限 `429 rate_limited`。
+- **测试安全网**：`npm test` 改为自动发现 `tests/*.test.mjs`，新增 `tool-revision`、`ai-safety`、`backup-mirror`、`ai-write-safety` 测试，全量 181 项通过（其中安全/回滚/备份/并发相关用真实 server 与故障注入验证）。
+- **边界**：上述是应用层防误操作冗余，不是沙箱；`scope=write` 令牌或管理员仍可操作全部工具，工具代码仍以同容器用户运行。平台继续仅内网使用，不暴露公网。
