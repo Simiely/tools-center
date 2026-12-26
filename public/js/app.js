@@ -518,7 +518,7 @@ function openSettings() {
           <input class="finput" id="aiPublicBase" placeholder="http://192.168.x.x:2626" value="${esc(j.publicBaseUrl || "")}"></div>
         <div style="display:flex;gap:6px;margin-bottom:8px;align-items:center">
           <input class="finput" id="aiTokName" placeholder="令牌名称，如 dsh-nas / 4070s-agent" style="flex:1">
-          <select class="finput" id="aiTokScope" style="width:84px"><option value="write">write</option><option value="read">read</option></select>
+          <select class="finput" id="aiTokScope" style="width:96px" title="author=新建/更新自己的工具；read=只读；write=管理员兼容"><option value="author">author</option><option value="read">read</option><option value="write">write</option></select>
           <button class="btn sm primary" type="button" onclick="aiCreateToken()">生成令牌</button>
         </div>
         <div id="aiTokenList" style="font-size:11px;color:var(--text2)">加载中…</div>
@@ -555,7 +555,7 @@ async function aiRefreshTokens() {
 
 async function aiCreateToken() {
   const name = ($("aiTokName") && $("aiTokName").value || "").trim();
-  const scope = ($("aiTokScope") && $("aiTokScope").value) || "write";
+  const scope = ($("aiTokScope") && $("aiTokScope").value) || "author";
   if (!name) { toast("请先填写令牌名称"); return; }
   try {
     const j = await apiAi.createToken(name, scope);
