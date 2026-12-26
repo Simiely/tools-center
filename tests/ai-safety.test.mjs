@@ -15,7 +15,7 @@ const BASE = `http://127.0.0.1:${PORT}`;
 const TOOLS = path.join(tmp, "tools");
 const DATA = path.join(tmp, "data");
 
-let child, logs = "", writeToken = "", authorA = "", authorB = "", readToken = "";
+let child, logs = "", writeToken = "", authorA = "", authorB = "", readToken = "", authorSiteRevision = "";
 
 function freePort() {
   return new Promise((resolve, reject) => {
@@ -119,10 +119,45 @@ test("author:新建工具登记归属，可更新自己的工具；list_tools �
 
   const up = await restCall("update_tool_files", {
     id: "author-site", put: [{ path: "index.html", content: "<h1>A2</h1>" }],
+    expectedRevision: dep.data.revision,
   }, authorA);
   assert.equal(up.status, 200, up.text);
   assert.equal(up.body.result.owner, "ai");
   assert.notEqual(up.body.result.revision, dep.data.revision, "更新后 revision 应变化");
+  authorSiteRevision = up.body.result.revision;
+
+  // 运行数据变化不影响 revision（避免把 data 变化误判成代码冲突）
+  fs.mkdirSync(path.join(TOOLS, "author-site", "data"), { recursive: true });
+  fs.writeFileSync(path.join(TOOLS, "author-site", "data", "runtime.txt"), "runtime", "utf8");
+  const list2 = await mcpCall("list_tools", {}, authorA);
+  assert.equal(list2.data.tools.find((t) => t.id === "author-site").revision, authorSiteRevision);
+});
+
+test("revision:author 缺 expectedRevision 409 revision_required；旧/错误版本 409 revision_conflict 且不落盘", async () => {
+  const missing = await restCall("update_tool_files", {
+    id: "author-site", put: [{ path: "index.html", content: "<h1>SHOULD-NOT-WRITE</h1>" }],
+  }, authorA);
+  assert.equal(missing.status, 409, missing.text);
+  assert.equal(missing.body.code, "revision_required");
+  assert.equal(missing.body.currentRevision, authorSiteRevision);
+
+  const stale = await restCall("update_tool_files", {
+    id: "author-site", put: [{ path: "index.html", content: "<h1>SHOULD-NOT-WRITE</h1>" }],
+    expectedRevision: "sha256:" + "0".repeat(64),
+  }, authorA);
+  assert.equal(stale.status, 409, stale.text);
+  assert.equal(stale.body.code, "revision_conflict");
+  assert.equal(stale.body.currentRevision, authorSiteRevision);
+
+  const staleMcp = await mcpCall("update_tool_files", {
+    id: "author-site", put: [{ path: "index.html", content: "<h1>SHOULD-NOT-WRITE</h1>" }],
+    expectedRevision: "sha256:" + "0".repeat(64),
+  }, authorA);
+  assert.equal(staleMcp.isError, true);
+  assert.equal(staleMcp.data.code, "revision_conflict");
+  assert.equal(staleMcp.data.currentRevision, authorSiteRevision);
+
+  assert.equal(fs.readFileSync(path.join(TOOLS, "author-site", "site", "index.html"), "utf8"), "<h1>A2</h1>", "冲突时不得改写文件");
 });
 
 test("author:不能覆盖/更新/重启/删除人工工具或其他作者工具（403）", async () => {
@@ -157,13 +192,24 @@ test("author:不能覆盖/更新/重启/删除人工工具或其他作者工具�
 });
 
 test("author:可覆盖自己的工具；write 管理员可修改；read 仍禁止写", async () => {
+  const ovStale = await restCall("deploy_tool", {
+    id: "author-site", type: "static", overwrite: true,
+    files: [{ path: "index.html", content: "<h1>STALE</h1>" }],
+    expectedRevision: "sha256:" + "0".repeat(64),
+  }, authorA);
+  assert.equal(ovStale.status, 409, ovStale.text);
+  assert.equal(ovStale.body.code, "revision_conflict");
+
   const ov = await restCall("deploy_tool", {
     id: "author-site", type: "static", overwrite: true,
     files: [{ path: "index.html", content: "<h1>A3</h1>" }],
+    expectedRevision: authorSiteRevision,
   }, authorA);
   assert.equal(ov.status, 200, ov.text);
   assert.equal(ov.body.result.owner, "ai");
+  authorSiteRevision = ov.body.result.revision;
 
+  // write 管理员兼容：不强制 expectedRevision；提供时必须匹配
   const wu = await restCall("update_tool_files", {
     id: "author-site", put: [{ path: "index.html", content: "<h1>W</h1>" }],
   }, writeToken);
