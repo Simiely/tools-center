@@ -4,7 +4,7 @@
 > 任何工具仓库在写 `manifest.json` / `tool.json` 的 `port` 字段前，**必须先查这张表**。
 > 改端口 = 改这张表 + 改对应仓库的声明文件，两处同步，缺一不可。
 
-最后更新：2026-12-25
+最后更新：2026-12-26
 
 ---
 
@@ -26,6 +26,7 @@
 
 | 端口 | 工具 id | 名称 | 仓库 | 状态 |
 |---|---|---|---|---|
+| `8100` | `nas-performance` | NAS 性能监控 | [nas-performance](https://github.com/Simiely/nas-performance) | 在用（2026-12-26 新增） |
 | `8123` | `wb-credits` | 积分仪表盘 | [workbuddy-credits-tool](https://github.com/Simiely/workbuddy-credits-tool) | 在用 |
 | `8129` | `wb-edge-daemon` | 积分工具浏览器守护进程 | 同上（`legacy/edge-daemon.mjs`，接入时占用） | 保留 |
 | `8130` | `clipboard` | 剪贴板 | [clipboard-tool](https://github.com/Simiely/clipboard-tool) | 在用 |

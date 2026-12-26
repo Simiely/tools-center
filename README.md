@@ -61,6 +61,7 @@ docker compose up -d           # http://localhost:2626
 
 | 工具 | 接入方式 | 说明 |
 |---|---|---|
+| NAS 性能监控 | app | [nas-performance](https://github.com/Simiely/nas-performance) 独立仓库挂载，平台托管进程（端口 8100，Apple HIG 暗色仪表盘） |
 | 积分仪表盘 | app | [workbuddy-credits-tool](https://github.com/Simiely/workbuddy-credits-tool) 独立仓库挂载,平台托管进程 |
 | 微信读书购书工作台 | app | **`weread-budget-extension`(私藏仓库)** 的 `platform/` 子目录挂载,平台托管进程(端口 8135) |
 | 家庭日历 | app | **`item-expiry-reminder`(私藏仓库)** 的 `platform/` 子目录挂载,平台托管进程(端口 8134) —— **已注销**(2026-12-25，注册表与工具目录已移除) |
