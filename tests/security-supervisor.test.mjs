@@ -198,6 +198,32 @@ test("deploy: 健康失败回滚旧版本（updateToolFiles 快照事务）", as
   assert.equal(getTool("apply-app").valid, true);
 });
 
+test("deploy: 回滚后旧版本仍不健康时不得假阳性，需人工介入并保留真实错误", async () => {
+  const dep = await deploy.deployAiTool({
+    id: "rollback-fail", type: "app", name: "rollback-fail", entry: "server.mjs", health: "/health",
+    files: [
+      { path: "server.mjs", content: SERVER_SRC },
+      { path: "version.txt", content: "GOOD1" },
+    ],
+  }, { baseUrl: "http://nas.local:2626" });
+  assert.equal(dep.ok, true);
+  const t = getTool("rollback-fail");
+  // 模拟“旧目录里的代码已损坏但旧进程还在跑”：新版本健康失败后回滚到这份坏旧代码，重启必然失败
+  fs.writeFileSync(path.join(t.dir, "server.mjs"), "process.exit(1);\n", "utf8");
+  await assert.rejects(
+    () => deploy.updateToolFiles({ id: "rollback-fail", put: [{ path: "version.txt", content: "BAD2" }] }, { baseUrl: "http://nas.local:2626" }),
+    (e) => {
+      assert.match(e.message, /健康检查未通过/);
+      assert.equal(e.rolledBack, false, "旧版本不健康时 rolledBack 不能为 true");
+      assert.equal(e.rollbackHealthy, false);
+      assert.equal(e.manualInterventionRequired, true);
+      assert.match(e.message, /人工介入/);
+      return true;
+    },
+  );
+  try { await manager.stop(getTool("rollback-fail")); } catch {}
+});
+
 test("manager: 无 health 声明但进程立即退出视为启动失败", async () => {
   const dir = path.join(TOOLS, "exit-app");
   fs.mkdirSync(dir, { recursive: true });
