@@ -76,7 +76,7 @@ test("无令牌/错令牌:POST /mcp 与 /api/ai/* 统一 401", async () => {
   assert.equal(r4.status, 401);
 });
 
-test("MCP:initialize / notifications 202 / tools/list(8 个带 annotations)", async () => {
+test("MCP:initialize / notifications 202 / tools/list(9 个带 annotations)", async () => {
   const init = await mcp("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "e2e", version: "1" } });
   assert.equal(init.status, 200);
   assert.equal(init.body.result.protocolVersion, "2025-06-18");
@@ -86,12 +86,13 @@ test("MCP:initialize / notifications 202 / tools/list(8 个带 annotations)", as
   assert.equal(notif.status, 202);
   const list = await mcp("tools/list");
   const tools = list.body.result.tools;
-  assert.equal(tools.length, 8);
+  assert.equal(tools.length, 9);
   const names = tools.map((t) => t.name).sort();
-  assert.deepEqual(names, ["delete_tool", "deploy_tool", "get_guide", "get_logs", "list_tools", "read_tool_file", "restart_tool", "update_tool_files"]);
+  assert.deepEqual(names, ["delete_tool", "deploy_tool", "get_guide", "get_logs", "list_tools", "read_tool_data", "read_tool_file", "restart_tool", "update_tool_files"]);
   const del = tools.find((t) => t.name === "delete_tool");
   assert.equal(del.annotations.destructiveHint, true);
   assert.equal(tools.find((t) => t.name === "get_guide").annotations.readOnlyHint, true);
+  assert.equal(tools.find((t) => t.name === "read_tool_data").annotations.readOnlyHint, true);
   const ping = await mcp("ping");
   assert.deepEqual(ping.body.result, {});
 });
@@ -154,7 +155,7 @@ test("MCP:deploy_tool(static) → 浏览器 URL 直接可访问；update/read/li
 
 test("REST:/api/ai/tools、call、openapi.json 与 MCP 同源", async () => {
   const list = await (await fetch(BASE + "/api/ai/tools", { headers: { Authorization: "Bearer " + writeToken } })).json();
-  assert.equal(list.tools.length, 8);
+  assert.equal(list.tools.length, 9);
   const dep = await post("/api/ai/tools/deploy_tool/call", {
     id: "rest-site", type: "static", files: [{ path: "index.html", content: "<h1>REST-OK</h1>" }],
   }, writeToken);
@@ -178,6 +179,119 @@ test("只读 scope:可读不可写(MCP isError / REST 403)", async () => {
   assert.equal(badMcp.body.result.isError, true);
   const badRest = await post("/api/ai/tools/deploy_tool/call", { id: "x", type: "static", files: [{ path: "index.html", content: "x" }] }, readToken);
   assert.equal(badRest.status, 403);
+});
+
+test("AI 只读数据源:deploy ai → list_tools dataSources → read_tool_data / MCP Resource / REST", async () => {
+  const aiAppServer = `import http from "node:http";
+const port = parseInt(process.argv[2] || "0", 10);
+http.createServer((req, res) => {
+  if (req.url === "/health") { res.writeHead(200, {"Content-Type":"application/json"}); return res.end('{"ok":true}'); }
+  if (req.url === "/api/metrics") { res.writeHead(200, {"Content-Type":"application/json; charset=utf-8"}); return res.end(JSON.stringify({ ok: true, cpu: 12.5, from: "e2e-ai" })); }
+  if (req.url === "/api/export.md") { res.writeHead(200, {"Content-Type":"text/markdown; charset=utf-8"}); return res.end("# 数据报告\\n\\n- 行1"); }
+  res.writeHead(404, {"Content-Type":"application/json"}); res.end('{"error":"not found"}');
+}).listen(port, "127.0.0.1", () => console.log("ai-app up " + port));
+`;
+  const ai = {
+    version: 1,
+    read: [
+      { id: "metrics", title: "系统指标", description: "CPU 等", path: "/api/metrics", format: "json" },
+      { id: "report", title: "报告", path: "/api/export.md", format: "markdown" },
+    ],
+  };
+  try {
+    const dep = await mcp("tools/call", {
+      name: "deploy_tool",
+      arguments: { id: "ai-app", type: "app", name: "AI 数据应用", ai, files: [{ path: "server.mjs", content: aiAppServer }] },
+    });
+    assert.equal(dep.body.result.isError, undefined, JSON.stringify(dep.body));
+    assert.equal(dep.body.result.structuredContent.healthy, true);
+
+    const ls = await mcp("tools/call", { name: "list_tools", arguments: {} }, readToken);
+    const found = ls.body.result.structuredContent.tools.find((t) => t.id === "ai-app");
+    assert.ok(found, "list_tools 应包含 ai-app");
+    assert.deepEqual(found.dataSources.map((s) => s.id), ["metrics", "report"]);
+    assert.ok(!JSON.stringify(found).includes("/api/metrics"), "list_tools 摘要不得暴露内部 path");
+    assert.equal(found.aiError, undefined);
+
+    const rd = await mcp("tools/call", { name: "read_tool_data", arguments: { tool: "ai-app", source: "metrics" } }, readToken);
+    assert.equal(rd.body.result.isError, undefined, JSON.stringify(rd.body));
+    const data = rd.body.result.structuredContent;
+    assert.equal(data.tool, "ai-app");
+    assert.equal(data.source, "metrics");
+    assert.equal(data.format, "json");
+    assert.deepEqual(data.data, { ok: true, cpu: 12.5, from: "e2e-ai" });
+    assert.ok(data.fetchedAt && !Number.isNaN(Date.parse(data.fetchedAt)));
+    assert.ok(rd.body.result.content[0].text.includes('"cpu"'));
+
+    const md = await mcp("tools/call", { name: "read_tool_data", arguments: { tool: "ai-app", source: "report" } }, readToken);
+    assert.equal(md.body.result.isError, undefined, JSON.stringify(md.body));
+    assert.ok(md.body.result.structuredContent.text.includes("# 数据报告"));
+
+    const rest = await post("/api/ai/tools/read_tool_data/call", { tool: "ai-app", source: "metrics" }, readToken);
+    assert.equal(rest.status, 200, rest.text);
+    assert.equal(rest.body.result.data.cpu, 12.5);
+
+    const miss = await mcp("tools/call", { name: "read_tool_data", arguments: { tool: "ai-app", source: "nope" } }, readToken);
+    assert.equal(miss.body.result.isError, true);
+    assert.ok(miss.body.result.content[0].text.includes("数据源不存在"));
+    const missRest = await post("/api/ai/tools/read_tool_data/call", { tool: "ai-app", source: "nope" }, readToken);
+    assert.equal(missRest.status, 404);
+
+    const rl = await mcp("resources/list", {}, readToken);
+    const uris = rl.body.result.resources.map((r) => r.uri);
+    assert.equal(uris[0], "tc://guide");
+    assert.ok(uris.includes("tc://tools/ai-app/data/metrics"));
+    assert.ok(uris.includes("tc://tools/ai-app/data/report"));
+    const meta = rl.body.result.resources.find((r) => r.uri === "tc://tools/ai-app/data/metrics");
+    assert.equal(meta.mimeType, "application/json");
+    assert.equal(meta.name, "AI 数据应用 · 系统指标");
+
+    const rr = await mcp("resources/read", { uri: "tc://tools/ai-app/data/metrics" }, readToken);
+    assert.equal(rr.body.result.contents[0].mimeType, "application/json");
+    assert.deepEqual(JSON.parse(rr.body.result.contents[0].text), { ok: true, cpu: 12.5, from: "e2e-ai" });
+    const rmd = await mcp("resources/read", { uri: "tc://tools/ai-app/data/report" }, readToken);
+    assert.equal(rmd.body.result.contents[0].mimeType, "text/markdown");
+    assert.ok(rmd.body.result.contents[0].text.includes("# 数据报告"));
+
+    const modernRes = await fetch(BASE + "/mcp", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json", Authorization: "Bearer " + readToken,
+        "MCP-Protocol-Version": "2026-07-28",
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 9, method: "resources/list" }),
+    });
+    const modernJ = await modernRes.json();
+    assert.equal(modernJ.result.resultType, "complete");
+    assert.equal(modernJ.result.ttlMs, 30000);
+    assert.equal(modernJ.result.cacheScope, "private");
+    const modernReadRes = await fetch(BASE + "/mcp", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json", Authorization: "Bearer " + readToken,
+        "MCP-Protocol-Version": "2026-07-28",
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 10, method: "resources/read", params: { uri: "tc://tools/ai-app/data/metrics" } }),
+    });
+    const modernReadJ = await modernReadRes.json();
+    assert.equal(modernReadJ.result.resultType, "complete");
+    assert.equal(modernReadJ.result.ttlMs, 0);
+    assert.equal(modernReadJ.result.cacheScope, "private");
+
+    const badStatic = await post("/api/ai/tools/deploy_tool/call", {
+      id: "ai-static-bad", type: "static", ai, files: [{ path: "index.html", content: "x" }],
+    }, writeToken);
+    assert.equal(badStatic.status, 400, badStatic.text);
+    const badPath = await post("/api/ai/tools/deploy_tool/call", {
+      id: "ai-bad-path", type: "app",
+      ai: { version: 1, read: [{ id: "x", title: "X", path: "/../secret", format: "json" }] },
+      files: [{ path: "server.mjs", content: aiAppServer }],
+    }, writeToken);
+    assert.equal(badPath.status, 400, badPath.text);
+    assert.equal((await fetch(BASE + "/tool/ai-static-bad/")).status, 404);
+  } finally {
+    await mcp("tools/call", { name: "delete_tool", arguments: { id: "ai-app", confirm: true } }).catch(() => {});
+  }
 });
 
 test("Origin 校验:异源 403、同源放行、无 Origin 放行；JSON 解析错误 400", async () => {
@@ -273,7 +387,21 @@ test("MCP 双时代:版本不回显任意值、非法版本头 400 -32022、mode
   });
   assert.equal(modernListRes.status, 200);
   const modernList = await modernListRes.json();
-  assert.equal(modernList.result.tools.length, 8);
+  assert.equal(modernList.result.tools.length, 9);
+  assert.equal(modernList.result.resultType, "complete");
+  assert.equal(modernList.result.ttlMs, 3600000);
+  assert.equal(modernList.result.cacheScope, "public");
+
+  const modernPingRes = await fetch(BASE + "/mcp", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json", Authorization: "Bearer " + writeToken,
+      "MCP-Protocol-Version": "2026-07-28",
+    },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 4, method: "ping" }),
+  });
+  const modernPing = await modernPingRes.json();
+  assert.equal(modernPing.result.resultType, "complete");
 
   // 非 modern 请求不能调用 server/discover
   const discLegacy = await mcp("server/discover");

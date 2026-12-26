@@ -141,4 +141,5 @@ chown -R 1000:1000 /mnt/usb2/Configs/tools-center /mnt/usb2/Configs/workbuddy-cr
 - **link 工具**：仅允许 `http/https` 且 hostname 非空的 URL；前端打开外链统一 `noopener,noreferrer`
 - **文件写入**：`POST /api/files` 旧 JSON/`path` 直写旁路返回 `410`，只保留零输入 zip 导入；zip 解压前预检中央目录（条目数/解压体积/路径/符号链接/加密/ZIP64）
 - **恢复事务**：`restoreFromZip` 与 `localRestore` 均「候选校验 → 停旧进程 → 快照/原子换入 → 重启并等健康 → 失败换回旧版并恢复服务」；恢复保留 `*.pre-restore-*` 目录（扫描忽略），内部快照不在备份列表展示且不挤占用户备份保留数
+- **AI 只读数据源（v0.17）**：`read_tool_data` / MCP `tc://tools/<id>/data/<source>` 只读取 `manifest.ai.read` 白名单声明，不接收调用方 URL/路径；路径校验拒绝 `..`、`?`、`#`、`%`、点开头隐藏段、协议/主机/端口与连续斜杠；执行器仅访问 `127.0.0.1:<工具端口>`，固定 GET、禁止重定向、5 秒超时、512KB 上限、`Content-Type` 白名单，不转发调用方 `Authorization`/`Cookie`；非法/静态/未运行声明 fail closed，非法声明只关闭该工具 AI 读取并返回 `aiError`，不影响工具托管
 - **合规边界**：上述措施只降低越权与误操作风险；工具代码仍在同一容器内以同一用户运行（见第 1、3 节），信任模型不变

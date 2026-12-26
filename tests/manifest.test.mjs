@@ -29,6 +29,16 @@ test("未知能力被标记 unknownCaps 但不阻止", () => {
   assert.deepEqual(m.unknownCaps, ["foo"]);
 });
 
+test("V2 manifest:ai 只读数据源声明原样保留（不丢弃、交给 lib/ai 校验）", () => {
+  const ai = { version: 1, read: [{ id: "metrics", title: "指标", path: "/api/metrics", format: "json" }] };
+  const m = normalizeManifest({ id: "x", name: "X", runtime: "node", entry: "server.mjs", port: 8151, ai }, "x");
+  assert.deepEqual(m.ai, ai);
+  const bad = normalizeManifest({ id: "y", name: "Y", ai: { version: 9 } }, "y");
+  assert.deepEqual(bad.ai, { version: 9 }, "非法 ai 也应保留给 catalog 做 fail-closed 诊断");
+  const none = normalizeManifest({ id: "z", name: "Z" }, "z");
+  assert.equal(none.ai, undefined);
+});
+
 test("缺省字段有默认值", () => {
   const m = normalizeManifest({}, "fallback");
   assert.equal(m.name, "fallback");

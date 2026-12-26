@@ -13,13 +13,16 @@ const { initCapabilities } = await import("../lib/capabilities/index.js");
 const deploy = await import("../lib/core/deploy.js");
 const registry = await import("../lib/core/registry.js");
 const manager = await import("../lib/core/manager.js");
+const catalog = await import("../lib/ai/catalog.js");
 const { zipPack } = await import("../lib/core/zip.js");
 
 const BASE = "http://nas.local:2626";
 
 before(async () => { await initCapabilities(); registry.scanTools(); });
-after(() => {
-  try { const t = registry.getTool("app-old"); if (t) manager.stop(t); } catch {}
+after(async () => {
+  for (const id of ["app-old", "app-ai"]) {
+    try { const t = registry.getTool(id); if (t) await manager.stop(t); } catch {}
+  }
   try { fs.rmSync(tmp, { recursive: true, force: true }); } catch {}
 });
 
@@ -122,6 +125,58 @@ http.createServer((req, res) => {
   await assert.rejects(() => deploy.updateToolFiles({ id: "app-old", remove: ["manifest.json"] }), /声明文件/);
   assert.ok(deploy.readToolFile({ id: "app-old", path: "page.html" }).content.includes("PAGE2"));
   assert.equal(deploy.readToolFile({ id: "app-old", path: "manifest.json" }).content.includes("keep-me"), true);
+});
+
+test("deployAiTool:app 可写 ai 只读声明，覆盖未传 ai 时保留；static/非法 ai 被拒绝", async () => {
+  const aiServer = `import http from "node:http";
+const port = parseInt(process.argv[2] || "0", 10);
+http.createServer((req, res) => {
+  if (req.url === "/health") { res.writeHead(200, {"Content-Type":"application/json"}); return res.end('{"ok":true}'); }
+  if (req.url === "/api/metrics") { res.writeHead(200, {"Content-Type":"application/json"}); return res.end('{"cpu":1}'); }
+  res.writeHead(404, {"Content-Type":"application/json"}); res.end('{"error":"nf"}');
+}).listen(port, "127.0.0.1", () => console.log("up " + port));
+`;
+  const ai = {
+    version: 1,
+    read: [{ id: "metrics", title: "指标", description: "CPU", path: "/api/metrics", format: "json" }],
+  };
+  const r = await deploy.deployAiTool({
+    id: "app-ai", type: "app", name: "AI 应用", ai,
+    files: [{ path: "server.mjs", content: aiServer }],
+  }, { baseUrl: BASE });
+  assert.equal(r.created, true);
+  assert.equal(r.healthy, true);
+  const t = registry.getTool("app-ai");
+  assert.deepEqual(t.ai, ai);
+  assert.deepEqual(catalog.describeToolData("app-ai").dataSources.map((s) => s.id), ["metrics"]);
+  const decl = JSON.parse(fs.readFileSync(path.join(t.dir, "manifest.json"), "utf8"));
+  assert.deepEqual(decl.ai, ai);
+
+  // 覆盖 app 但不传 ai：保留旧声明
+  const r2 = await deploy.deployAiTool({
+    id: "app-ai", type: "app", overwrite: true,
+    files: [{ path: "server.mjs", content: aiServer }],
+  }, { baseUrl: BASE });
+  assert.equal(r2.healthy, true);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(t.dir, "manifest.json"), "utf8")).ai, ai);
+
+  // static / 非法声明 / 不支持版本都拒绝
+  await assert.rejects(() => deploy.deployAiTool({
+    id: "site-ai-bad", type: "static", ai,
+    files: [{ path: "index.html", content: "x" }],
+  }, { baseUrl: BASE }), /仅支持 app/);
+  await assert.rejects(() => deploy.deployAiTool({
+    id: "app-ai-bad", type: "app",
+    ai: { version: 1, read: [{ id: "x", title: "X", path: "/../secret", format: "json" }] },
+    files: [{ path: "server.mjs", content: aiServer }],
+  }, { baseUrl: BASE }), /ai 声明无效/);
+  await assert.rejects(() => deploy.deployAiTool({
+    id: "app-ai-bad2", type: "app", ai: { version: 2, read: [] },
+    files: [{ path: "server.mjs", content: aiServer }],
+  }, { baseUrl: BASE }), /ai 声明无效/);
+  assert.equal(registry.getTool("site-ai-bad"), null);
+  assert.equal(registry.getTool("app-ai-bad"), null);
+  await deploy.deleteToolSafe("app-ai");
 });
 
 test("deployAiTool:link 型只需 url", async () => {

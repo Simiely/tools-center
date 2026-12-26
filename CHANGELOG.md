@@ -1,5 +1,20 @@
 # CHANGELOG.md
 
+## v0.17.0 (2026-12-26) · AI 只读数据源（manifest.ai + read_tool_data + MCP Resources）
+
+### 新增
+- **版本化 AI 只读契约（`lib/ai/contract.js`）**：`manifest.json` 增加 `ai: { version: 1, read: [...] }`，v1 封闭字段集（`id/title/description/path/format`），严格校验版本、id 唯一、路径安全（拒绝 `..`、`?`、`#`、`%`、协议/主机/端口、点开头隐藏段与连续斜杠）与格式白名单（`json|text|markdown`）；未知字段直接拒绝（Crash Early）。
+- **目录聚合（`lib/ai/catalog.js`）**：从注册表与 `manifest.ai` 派生 `list_tools.dataSources` 摘要（不暴露内部 path）；非法声明只关闭该工具的 AI 读取并返回 `aiError`，不影响工具托管；v1 仅 app 型。
+- **只读执行器（`lib/ai/read.js`）**：仅访问 `http://127.0.0.1:<工具端口>` 的声明路径，固定 GET、禁止重定向、5 秒超时、512KB 上限、`Content-Type` 白名单，不转发调用方 `Authorization`/`Cookie`；工具未运行/健康失败/响应异常 fail closed。
+- **AI 工具（9 个）**：新增 `read_tool_data({ tool, source })`（只读令牌可调用，返回稳定信封 `{ tool, source, title, format, data|text, fetchedAt }`）；`deploy_tool` 增加可选 `ai` 参数（v1 仅 app）；`list_tools` 附带 `dataSources`/`aiError`。
+- **MCP Resources**：`resources/list` 按同一份目录列出 `tc://tools/<toolId>/data/<sourceId>`；`resources/read` 复用同一只读执行器，不提供 Resource Template；modern `2026-07-28` 响应补 `resultType/ttlMs/cacheScope`（`resources/list` 30 秒、数据读取 `ttlMs:0`）。
+- **工具声明**：`nas-performance` 声明 `metrics`（`/api/metrics`，json）与 `storage`（`/api/storage`，json）；文档记录 `trae-credits` 只开放 `report`（`/api/export.md`，markdown），不开放含 cookie/账号/管理后台/大响应的接口。
+
+### 测试与文档
+- 新增 `tests/ai-data.test.mjs`（契约、目录聚合、只读执行器：正常 JSON/Markdown/文本、非 200、重定向、错误 Content-Type、非法 JSON、超大、超时、网络错误、未运行 503）；扩展 `tests/deploy.test.mjs`、`tests/mcp-e2e.test.mjs`、`tests/manifest.test.mjs` 覆盖 `ai` 写入/覆盖保留/static 与非法声明拒绝、`read_tool_data`、REST 同源、MCP Resources 与 modern 缓存字段。
+- `npm run check` 通过；`npm test` **164/164** 通过。
+- 更新 `docs/AI接口.md`、`docs/security.md`、`docs/架构梳理.md` 与 `README.md`；版本升至 `0.17.0`。
+
 ## v0.16.2 (2026-12-26) · 镜像打包修复（AI 接入规范随镜像发布）
 
 ### 缺陷修复

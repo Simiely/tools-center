@@ -2,7 +2,7 @@
 
 把你写的各种轻量小工具(积分仪表盘、购书工作台、脚本服务…)以 **"放目录 + 写 `manifest.json`"** 的方式统一挂载到一个入口,统一托管进程,常驻在你的 NAS 上。
 
-> **当前状态:v0.16.2**——AI 接口(MCP 双时代 2025 legacy + 2026-07-28 modern/REST)与 **`static` 静态站点托管**：外部 AI（如 NAS 上的 DeepSeek Harness）用令牌自建展示网页/app 工具，浏览器直接打开。v0.16.2 修复容器镜像打包：`docs/AI接口.md` 随镜像发布，`get_guide` / MCP `tc://guide` 不再返回“规范缺失”占位文本，并在镜像构建期自检规范文件非空。详见 [`CHANGELOG.md`](CHANGELOG.md)、[`docs/AI接口.md`](docs/AI接口.md)、[`docs/security.md`](docs/security.md) 与 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)。
+> **当前状态:v0.17.0**——AI 接口(MCP 双时代 2025 legacy + 2026-07-28 modern/REST)与 **`static` 静态站点托管**：外部 AI（如 NAS 上的 DeepSeek Harness）用令牌自建展示网页/app 工具，浏览器直接打开。v0.17.0 新增 **AI 只读数据源**：app 工具可在 `manifest.json` 声明 `ai.read`（版本化契约），AI 通过 `list_tools.dataSources` 发现、`read_tool_data` 或 MCP `tc://tools/<id>/data/<source>` 只读读取（固定本机 GET、禁重定向、5 秒超时、512KB 上限、不转发令牌）。详见 [`CHANGELOG.md`](CHANGELOG.md)、[`docs/AI接口.md`](docs/AI接口.md)、[`docs/security.md`](docs/security.md) 与 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)。
 
 ## 核心特性
 

@@ -16,7 +16,7 @@
 - `{BASE}` = 平台对外地址（如 `http://192.168.2.1:2626`；平台设置里可配 `PUBLIC_BASE_URL`，影响返回的浏览器 URL）。
 - **鉴权**：请求头 `Authorization: Bearer tc_ai_...`（在网页「功能 → AI 接口」生成；明文只显示一次）。
   - `scope=write`：调用全部工具（建议给自建 agent）
-  - `scope=read`：只能调用只读工具（`get_guide`/`list_tools`/`read_tool_file`/`get_logs`）；`read_tool_file` 不能读取 `manifest.json`、`tool.json`、`.env*` 与 `data/` 目录（防泄露 env 密钥/业务数据），并拒绝符号链接目标与硬链接（`nlink>1`）绕过
+  - `scope=read`：只能调用只读工具（`get_guide`/`list_tools`/`read_tool_file`/`read_tool_data`/`get_logs`）；`read_tool_file` 不能读取 `manifest.json`、`tool.json`、`.env*` 与 `data/` 目录（防泄露 env 密钥/业务数据），并拒绝符号链接目标与硬链接（`nlink>1`）绕过；`read_tool_data` 只按工具声明的白名单数据源读取，不接收调用方路径/URL
   - 可生成多把命名令牌（`dsh-nas`、`4070s-agent`）并存、轮换、吊销；吊销后立即 401
 - **AI 配置里不要填管理员密码**，只用 AI 令牌。
 
@@ -42,15 +42,16 @@
 ```
 - 网页端「功能 → AI 接口」里的 **对外访问地址（PUBLIC_BASE_URL）** 填你浏览器能打开的 NAS 地址（如 `http://192.168.2.1:2626`）。`deploy_tool` 返回的 `url` 用它拼；不填时回退到请求的 Host（如果 AI 容器请求的是 `tools-center:2626`，用户浏览器打不开这个主机名）。
 
-## 2. 工具清单（8 个）
+## 2. 工具清单（9 个）
 
 | 工具 | 读写 | 作用 |
 |---|---|---|
 | `get_guide` | 只读 | 读取本规范 |
-| `list_tools` | 只读 | 列出已有工具（含浏览器访问 URL 与运行状态） |
-| `deploy_tool` | 写 | 创建/覆盖工具并返回浏览器 URL。展示网页用 `static`，需后端才用 `app`，外链用 `link` |
+| `list_tools` | 只读 | 列出已有工具（含浏览器访问 URL 与运行状态）；声明了 `ai.read` 的工具附带 `dataSources`（`id/title/description/format`），非法声明附带 `aiError` |
+| `deploy_tool` | 写 | 创建/覆盖工具并返回浏览器 URL。展示网页用 `static`，需后端才用 `app`，外链用 `link`；app 型可带 `ai` 声明只读数据源 |
 | `update_tool_files` | 写 | 增量写入 `put` / 删除 `remove` 文件；static 即时生效，app 自动重启并等健康检查 |
 | `read_tool_file` | 只读 | 读取工具文件（≤512KB；二进制返回 base64），迭代前确认现状；只读令牌禁读声明文件/`.env`/`data/`，拒绝符号链接/硬链接绕过 |
+| `read_tool_data` | 只读 | 读取工具声明的只读业务数据源（`tool` + `source`）：固定 GET `127.0.0.1:<工具端口>` 的声明路径，返回稳定信封；见下文「AI 只读数据源」 |
 | `get_logs` | 只读 | 读取 app 工具最近日志（默认 100 行，最多 500） |
 | `restart_tool` | 写 | 重启 app 工具并等健康检查 |
 | `delete_tool` | 破坏性 | 删除/注销工具，必须传 `confirm: true` |
@@ -74,6 +75,12 @@
   // app 专用：
   "entry": "server.mjs",      // 默认 server.mjs
   "health": "/health",        // 默认 /health
+  "ai": {                     // 可选：AI 只读数据源声明（v1 仅 app 型）
+    "version": 1,
+    "read": [
+      { "id": "metrics", "title": "系统指标", "description": "CPU、内存与 Docker 健康度", "path": "/api/metrics", "format": "json" }
+    ]
+  },
   // link 专用：
   "url": "https://example.com"
 }
@@ -144,13 +151,49 @@ http.createServer((req, res) => {
 - `update_tool_files` 更新 app 文件后自动重启并等待健康检查；启动失败用 `get_logs` 看日志修正后 `restart_tool`。
 - **不能**通过 `update_tool_files` 修改 `tool.json` / `manifest.json`（防误删 env/dataFiles）；要改声明请用 `deploy_tool` + `overwrite: true`。
 
+### AI 只读数据源（`manifest.ai` / `deploy_tool.ai`）
+
+工具若希望被 AI 读取业务数据，在 `manifest.json` 声明 `ai`（或在 `deploy_tool` 传 `ai` 参数）：
+
+```json
+{
+  "ai": {
+    "version": 1,
+    "read": [
+      { "id": "metrics", "title": "系统指标", "description": "CPU、内存、存储、Docker 健康度等", "path": "/api/metrics", "format": "json" }
+    ]
+  }
+}
+```
+
+- **v1 契约**：`ai.version` 必填且固定为 `1`；只允许 `ai.read`；每个数据源只允许 `id/title/description/path/format`，未知字段直接拒绝。
+  - `id`：`[a-z0-9-]`，单工具内唯一；`title` 非空；`description` 可选。
+  - `path`：必须以 `/` 开头，只允许站内普通路径；拒绝 `..`、`.`、点开头隐藏段、`?`、`#`、`%`、`\\`、协议/主机/端口与连续斜杠。
+  - `format`：`json | text | markdown`，平台据此校验响应 `Content-Type` 并以对应 MIME 返回。
+- **v1 范围**：仅支持 `app` 型工具通过本机 `http://127.0.0.1:<工具端口>` 提供只读数据；`static` 文件读取后端暂未实现，`link` 不支持。
+- **读取行为**（`read_tool_data` / MCP 资源）：固定 `GET`、**禁止重定向**、超时 5 秒、响应上限 512KB、`Content-Type` 白名单；不转发调用方的 `Authorization`/`Cookie`；工具未运行时返回 503；任何声明/响应异常 fail closed。
+- **返回信封**：
+```jsonc
+{
+  "tool": "nas-performance",
+  "source": "metrics",
+  "title": "系统实时指标",
+  "format": "json",
+  "data": { "ok": true },      // format=json 时为 data；text/markdown 时为 text 字符串
+  "fetchedAt": "2026-12-26T12:00:00.000Z"
+}
+```
+- **MCP 资源**：`resources/list` 会按同一份 `ai.read` 目录列出 `tc://tools/<toolId>/data/<sourceId>`；`resources/read` 复用同一个只读执行器，资源内容为原始 JSON 文本或 Markdown/文本。不提供 Resource Template（避免把任意 URI 当通用代理）。
+- 声明了 `ai` 但校验失败时：不会影响工具本身的托管与运行，只关闭该工具的 AI 数据读取，并在 `list_tools` 的 `aiError` 中给出诊断。
+
 ## 4. 推荐工作流
 
 1. `get_guide` → 了解约定（或直接看 MCP 资源 `tc://guide`）
-2. `list_tools` → 避免和已有 id 冲突
-3. 调用 `deploy_tool`（type=static，files 含 `index.html`）→ 拿到 `url`
+2. `list_tools` → 避免和已有 id 冲突；查看已有工具的 `dataSources`
+3. 调用 `deploy_tool`（type=static，files 含 `index.html`；需要读业务数据时 type=app 并声明 `ai.read`）→ 拿到 `url`
 4. 把 `url` 给用户打开；后续修改用 `update_tool_files`（改哪些文件传哪些，不必整包重传）
-5. 删除用 `delete_tool` + `confirm: true`
+5. 读取工具业务数据：`read_tool_data { tool, source }`（或 MCP `resources/read tc://tools/<tool>/data/<source>`）
+6. 删除用 `delete_tool` + `confirm: true`
 
 ## 5. MCP 请求示例
 
@@ -178,7 +221,7 @@ curl -s http://192.168.2.1:2626/mcp \
 - **legacy（`2025-06-18` / `2025-11-25`）**：沿用 `initialize`；`protocolVersion` 只回显服务端支持的版本（请求不支持时回落 `2025-11-25`，不会原样回显任意值）。后续请求可省略 `MCP-Protocol-Version` 头。
 - **modern（`2026-07-28`）**：请求头带 `MCP-Protocol-Version: 2026-07-28`，或在请求 `params._meta["io.modelcontextprotocol/protocolVersion"]` 声明版本；可调用 `server/discover` 获取 `resultType/supportedVersions/capabilities/_meta/instructions/ttlMs/cacheScope`。
 - 请求头或 `_meta` 携带不支持的版本：返回 JSON-RPC 错误 `-32022`（`data.supported` / `data.requested`）；请求头场景 HTTP 状态为 `400`。
-- `tools/list`、`tools/call`、`resources/*` 在 legacy 与 modern 下均可使用；没有版本头的旧客户端行为不变。
+- `tools/list`、`tools/call`、`resources/*` 在 legacy 与 modern 下均可使用；没有版本头的旧客户端行为不变。modern 下这些结果附带 `resultType: "complete"`；列表带短 TTL（`resources/list` 30 秒），`tools/call` 与 `resources/read` 数据读取为 `ttlMs: 0`（不长期缓存）。
 
 ### 错误状态
 
