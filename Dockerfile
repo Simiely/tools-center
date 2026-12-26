@@ -11,6 +11,10 @@ WORKDIR /app
 COPY package.json server.mjs ./
 COPY lib ./lib
 COPY public ./public
+# AI 接入规范是 get_guide / MCP resource tc://guide 的运行时依赖，必须随镜像打包。
+# .dockerignore 用 docs/* + !docs/AI接口.md 只放行这一个文件，避免把整个 docs/ 带进镜像。
+COPY docs/AI接口.md ./docs/AI接口.md
+RUN test -s ./docs/AI接口.md
 
 ENV NODE_ENV=production
 ENV PORT=8080

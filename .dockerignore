@@ -1,6 +1,7 @@
 .git/
 .github/
-docs/
+docs/*
+!docs/AI接口.md
 templates/
 node_modules/
 tools/

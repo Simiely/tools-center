@@ -1,5 +1,18 @@
 # CHANGELOG.md
 
+## v0.16.2 (2026-12-26) · 镜像打包修复（AI 接入规范随镜像发布）
+
+### 缺陷修复
+- **`get_guide` / MCP `tc://guide` 在容器内返回“规范缺失”占位文本**：根因是 `.dockerignore` 排除了整个 `docs/`，且 Dockerfile 未复制 `docs/AI接口.md`，运行时 `readGuide()` 读不到 `/app/docs/AI接口.md` 后静默降级为占位文本
+- **`.dockerignore`**：`docs/` 改为 `docs/*` + `!docs/AI接口.md`，只放行接入规范一个文件，其余文档仍不进入构建上下文
+- **`Dockerfile`**：新增 `COPY docs/AI接口.md ./docs/AI接口.md` 与 `RUN test -s ./docs/AI接口.md`；缺失或空文件时在 CI 构建期直接失败，不再等到运行时才发现
+- **回归测试**：新增 `tests/docker-packaging.test.mjs`，校验 Dockerfile 复制/自检规则、`.dockerignore` 放行顺序与规范正文非空
+
+### 验证
+- `npm run check`；`npm test`（含新增打包回归测试）
+- GitHub Actions 构建并推送 `ghcr.io/simiely/tools-center:main` 后，NAS 拉取新镜像复验 `get_guide` / `tc://guide` 返回完整规范
+- 版本升至 `0.16.2`
+
 ## v0.16.1 (2026-12-26) · scenario-walkthrough 复审修复（进程监督 / 出站安全 / 恢复事务）
 
 ### 安全与一致性
