@@ -36,6 +36,7 @@
 ### DSH 插件 / 文档 / 部署
 - `dsh-plugin-tools-center` 0.3.0 对齐：默认引导 `scope=author`；`list` 返回 `revision/owner`；写前自动取最新 revision 并带 `expectedRevision`；409 revision 冲突只报错不自动重试；403/429/502 提示更新；`verify.mjs` 28 项通过。
 - 更新 `docs/AI接口.md`、`docs/security.md`、`docs/架构梳理.md`、`README.md`、`docs/deploy-nas.md`、`docker-compose.nas.example.yml`；Docker 工作流在 `v*` tag 时产出 semver 镜像标签，NAS 部署建议固定镜像 tag/digest 并保留上一个已知可用版本回滚。
+- 新增 `docs/接入使用说明.md` 并在 README 文档索引置顶：一页写清 MCP / REST 接入、令牌作用域、9 个工具、static/app/link 约定、写安全与并发、NAS 升级与回滚，方便以后接手接入。
 
 ## v0.17.0 (2026-12-26) · AI 只读数据源（manifest.ai + read_tool_data + MCP Resources）
 
