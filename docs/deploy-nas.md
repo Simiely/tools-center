@@ -171,22 +171,29 @@ curl http://localhost:2626/api/backup
 
 外网备份推荐 WebDAV（坚果云 / 阿里云盘 / 自建 Nextcloud 等）。
 
-## 5. 浏览器能力（双模式）
+## 5. 受控浏览器能力（v0.19.0，独立 sidecar）
 
-工具声明 `capabilities: ["browser"]` 时，平台自动提供浏览器桥：
+浏览器能力改为「平台 broker + 独立 headless worker 容器 + 按工具 revision 授权」，不再连接真实 Edge 或直连 CDP：
 
-| 部署模式 | backend | 说明 |
-|---|---|---|
-| 开发（本机） | `dev` | 连接真实 Edge（`--remote-debugging-port=9222`），含登录态 |
-| Docker/NAS | `headless` | 自动 spawn headless Chromium，登录态需每次手动 |
+- 工具在 `manifest.json` / `deploy_tool` 声明 `capabilities: ["browser:read"]` 或 `["browser:interact"]`（仅 app 型）。
+- 管理员通过 `/api/admin/capability-grants`（管理员密码）按 `toolId + revision` 授权；工具代码更新后旧授权自动失效。
+- 工具只能打开 `BROWSER_ALLOWED_ORIGINS` 白名单内的 http/https origin；平台内置截图 `capture_platform_page` 只允许平台自身 origin。
+- worker 只暴露在 compose 内部网络，不映射宿主端口；未启用时平台与其他工具完全不受影响。
 
-通过环境变量切换：
+在 `.env` 或 compose 环境里启用（NAS 部署建议）：
+
 ```yaml
-environment:
-  - EDGE_BROWSER_BACKEND=headless  # 容器/NAS 默认值
+# .env（权限 600，不要提交到仓库）
+BROWSER_ENABLED=true
+BROWSER_WORKER_TOKEN=至少32位随机串（如 openssl rand -hex 24）
+BROWSER_ALLOWED_ORIGINS=http://192.168.2.1:2626
 ```
 
-NAS 上的 headless Chromium 不便扫码登录，**需登录的工具建议放 Windows 宿主**用 dev backend（可通过 `link` 卡片跨平台跳转）。
+```bash
+docker compose --profile browser up -d   # 启动 web + browser-worker
+```
+
+`BROWSER_WORKER_TOKEN` 同时注入 web 与 browser-worker，但不会下发给 app 工具进程。`docker-compose.yml` 与 `docker-compose.nas.example.yml` 已包含 `browser-worker` 服务（`profiles: ["browser"]`，默认不启动）。未启用时 `get_capability_catalog` 返回 `browser: disabled/unavailable`。
 
 ## 6. 升级
 
@@ -219,7 +226,7 @@ docker compose pull && docker compose up -d --force-recreate   # 一条连着执
 | 启动后无工具 | `ls tools/` 是否挂载成功；权限是否正确（容器默认 root） |
 | 健康检查失败 | `curl http://localhost:2626/api/tools` 看响应 |
 | 添加 Git 工具失败 | 看 `/tmp/tc.log` 错误；本地路径用 `C:/...` 而非 `/c/...` |
-| 浏览器连接不上 | 9222 端口是否监听；edge-daemon 是否独立运行（独立场景） |
+| 浏览器能力不可用 | 是否设置 `BROWSER_ENABLED=true`、`BROWSER_WORKER_TOKEN` 与 `BROWSER_WORKER_URL`；是否用 `--profile browser` 启动 worker；`get_capability_catalog` 查看 browser 状态与原因；`docker logs tools-center-browser-worker` |
 | 外网超时 | DNS 配置（compose 已加公共 DNS）；路由器 fake-ip 是否干扰 |
 
 ## 8. 安全建议
@@ -241,7 +248,13 @@ docker compose pull && docker compose up -d --force-recreate   # 一条连着执
 | DELETE | /api/tools | 删除工具（需 admin 密码） |
 | POST | /api/tools/<id>/restart | 重启工具 |
 | GET | /api/capabilities | 能力状态列表 |
-| POST | /api/capabilities/<name>/ensure | 懒加载触发 |
+| POST | /api/capabilities/<name>/ensure | 仅管理员：能力 ensure（storage 等） |
+| GET | /api/capabilities/runtime/catalog | 工具运行时能力目录（Bearer `CAP_TOKEN`） |
+| POST | /api/capabilities/runtime/data/read | 工具运行时只读数据桥（Bearer `CAP_TOKEN`） |
+| POST | /api/capabilities/runtime/browser/action | 工具运行时受控浏览器动作（Bearer `CAP_TOKEN` + scope） |
+| GET | /api/captures/<subject>/<file>.png | 受控浏览器截图读取 |
+| GET/POST | /api/admin/capability-grants | 管理员：查看/授予浏览器能力（按 toolId + revision） |
+| POST | /api/admin/capability-grants/revoke | 管理员：撤销授权 |
 | GET | /api/logs/<id> | 工具日志（最近 200 行） |
 | POST | /api/backup | 立即本地备份 |
 | POST | /api/webdav/upload | WebDAV 远程备份 |
@@ -252,10 +265,14 @@ docker compose pull && docker compose up -d --force-recreate   # 一条连着执
 | 变量 | 默认 | 说明 |
 |---|---|---|
 | `PORT` | 8080 | 主程序端口 |
-| `EDGE_BROWSER_BACKEND` | dev | `dev`（真实 Edge）/ `headless`（spawn Chromium） |
-| `EDGE_DEBUG_PORT` | 9222 | 浏览器调试端口 |
-| `EDGE_USER_DATA` | /tmp/cap-browser | headless 数据目录 |
-| `CHROME_PATH` | 系统默认 | headless 浏览器路径（覆盖默认） |
+| `BROWSER_ENABLED` | false | 受控浏览器总开关 |
+| `BROWSER_WORKER_URL` | 空 | worker 内网地址（如 `http://browser-worker:8201`） |
+| `BROWSER_WORKER_TOKEN` | 空 | 平台 ↔ worker 共享令牌（不要下发给工具） |
+| `BROWSER_ALLOWED_ORIGINS` | 空 | 工具可访问的 origin 白名单（逗号分隔） |
+| `BROWSER_MAX_CONTEXTS_PER_TOOL` | 2 | 单工具同时打开页面上限 |
+| `BROWSER_MAX_SCREENSHOT_BYTES` | 5242880 | 单张截图大小上限 |
+| `BROWSER_MAX_PAGE_TEXT_BYTES` | 262144 | 页面文本读取上限 |
+| `CHROME_PATH`（worker 容器） | `/usr/bin/chromium` | worker 内 Chromium 路径 |
 
 ---
 
@@ -268,3 +285,14 @@ docker compose pull && docker compose up -d --force-recreate   # 一条连着执
   2. 升级前保留当前已知可用镜像 tag/digest，并确认 `tools`、`data` 两个卷已挂载且 `BACKUP_MIRROR_DIR`（若配置）位于不同物理卷。
   3. 升级后先验证 `GET /api/version`、网页正常、已有工具健康；如异常可用旧 tag/digest 回滚镜像，`data/` 中的 `tool-meta.json`、`audit/`、`backups/` 为向后兼容新增文件。
   4. 恢复演练：在非高峰时段对单个测试工具执行「删除（自动备份 + sha256/离卷镜像）→ 从备份恢复 → 校验健康」，确认 `rollbackHealthy`/恢复结果真实后再用于生产。
+
+
+---
+
+## 附录 D：v0.19.0 统一能力运行时与浏览器 sidecar
+
+- `BROWSER_ENABLED` / `BROWSER_WORKER_URL` / `BROWSER_WORKER_TOKEN` / `BROWSER_ALLOWED_ORIGINS`：控制受控浏览器 sidecar；默认关闭。
+- 启动：`docker compose --profile browser up -d`；升级 worker 单独拉 `ghcr.io/simiely/tools-center-browser-worker:main`。
+- 管理授权：`curl -s -X POST http://NAS:2626/api/admin/capability-grants -H "X-Admin-Pass: 管理员密码" -H "Content-Type: application/json" -d '{"toolId":"my-app","scope":"browser:read"}'`；工具代码更新后需重新授权。
+- AI 只读令牌可用 `get_capability_catalog`（或 MCP `tc://capabilities`）查看能力状态；`capture_platform_page` 只能截平台自身页面。
+- 能力审计位于 `data/audit/capabilities.jsonl`，截图位于 `data/captures/`（均在挂载的 `data/` 卷中）。

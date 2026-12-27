@@ -22,6 +22,7 @@ function collect(dir) {
 const files = [
   path.join(ROOT, "server.mjs"),
   ...collect(path.join(ROOT, "lib")),
+  ...collect(path.join(ROOT, "browser-worker")),
   ...collect(path.join(ROOT, "public", "js")),
 ];
 

@@ -25,7 +25,8 @@ test("validate:端口越界报错", () => {
 });
 
 test("validate:未知能力报错", () => {
-  assert.ok(validate({ id: "x", name: "X", cmd: ["node", "s.mjs"], port: 8150, capabilities: ["nope"] }).some(e => e.includes("能力未注册")));
+  assert.ok(validate({ id: "x", name: "X", cmd: ["node", "s.mjs"], port: 8150, capabilities: ["nope"] }).some(e => e.includes("能力声明不支持")));
+  assert.ok(validate({ id: "x", name: "X", cmd: ["node", "s.mjs"], port: 8150, capabilities: ["browser"] }).some(e => e.includes("browser:read / browser:interact")));
 });
 
 test("validate:link 型需要 url", () => {

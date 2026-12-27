@@ -23,10 +23,12 @@ test("V1 tool.json:cmd 原样保留,capabilities 为空", () => {
   assert.deepEqual(m.capabilities, []);
 });
 
-test("未知能力被标记 unknownCaps 但不阻止", () => {
-  const m = normalizeManifest({ id: "x", name: "X", capabilities: ["browser", "foo"] }, "x");
-  assert.deepEqual(m.capabilities, ["browser", "foo"]);
+test("未知能力被标记 unknownCaps 但不阻止（旧 browser 需拆分为 scope）", () => {
+  const m = normalizeManifest({ id: "x", name: "X", capabilities: ["browser:read", "foo"] }, "x");
+  assert.deepEqual(m.capabilities, ["browser:read", "foo"]);
   assert.deepEqual(m.unknownCaps, ["foo"]);
+  const legacy = normalizeManifest({ id: "y", name: "Y", capabilities: ["browser"] }, "y");
+  assert.deepEqual(legacy.unknownCaps, ["browser"], "旧 browser 不再是合法能力声明");
 });
 
 test("V2 manifest:ai 只读数据源声明原样保留（不丢弃、交给 lib/ai 校验）", () => {

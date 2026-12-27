@@ -46,6 +46,12 @@ services:
       # - BACKUP_MIRROR_DIR=/mnt/usb3/tools-center-backup
       # (可选, v0.18.0) 每个 AI 令牌每分钟写调用上限, 默认 120
       # - AI_WRITE_RATE_LIMIT=120
+      # (可选, v0.19.0) 受控浏览器 sidecar：默认关闭；启用需同时设置 BROWSER_ENABLED=true 与强随机
+      # BROWSER_WORKER_TOKEN，并用 `docker compose --profile browser up -d` 启动下方 browser-worker。
+      - BROWSER_ENABLED=${BROWSER_ENABLED:-false}
+      - BROWSER_WORKER_URL=${BROWSER_WORKER_URL:-http://browser-worker:8201}
+      - BROWSER_WORKER_TOKEN=${BROWSER_WORKER_TOKEN:-}
+      - BROWSER_ALLOWED_ORIGINS=${BROWSER_ALLOWED_ORIGINS:-}
 
     # 关键: 绕过路由器上的 Clash fake-ip DNS(198.18.x.x 假地址)。
     # iStoreOS/OpenWrt 开 fake-ip 模式时, 容器默认 DNS 拿到假 IP 会超时。
@@ -89,3 +95,26 @@ services:
 # 注意: 旧版曾用 init 服务把工具 clone 进 tools/ 内置, 已废弃
 # (违反工具独立仓库原则)。正确做法: 独立仓库挂载(上方 ③)或网页「Git 导入」。
 # ------------------------------------------------------------
+
+  # ---- 可选：受控浏览器 sidecar（v0.19.0，默认不启动） ----
+  # 启用：在 .env 设置 BROWSER_WORKER_TOKEN=<至少32位随机串>、BROWSER_ENABLED=true，然后：
+  #   docker compose --profile browser up -d
+  browser-worker:
+    profiles: ["browser"]
+    image: ghcr.io/simiely/tools-center-browser-worker:main
+    container_name: tools-center-browser-worker
+    environment:
+      - PORT=8201
+      - CHROME_PATH=/usr/bin/chromium
+      - BROWSER_WORKER_TOKEN=${BROWSER_WORKER_TOKEN:-}
+    expose:
+      - "8201"
+    mem_limit: 1g
+    restart: unless-stopped
+    pull_policy: always
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8201/health').then(r=>r.json()).then(j=>process.exit(j.connected?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s

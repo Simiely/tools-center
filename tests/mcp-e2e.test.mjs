@@ -76,7 +76,7 @@ test("无令牌/错令牌:POST /mcp 与 /api/ai/* 统一 401", async () => {
   assert.equal(r4.status, 401);
 });
 
-test("MCP:initialize / notifications 202 / tools/list(9 个带 annotations)", async () => {
+test("MCP:initialize / notifications 202 / tools/list(11 个带 annotations)", async () => {
   const init = await mcp("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "e2e", version: "1" } });
   assert.equal(init.status, 200);
   assert.equal(init.body.result.protocolVersion, "2025-06-18");
@@ -86,9 +86,10 @@ test("MCP:initialize / notifications 202 / tools/list(9 个带 annotations)", as
   assert.equal(notif.status, 202);
   const list = await mcp("tools/list");
   const tools = list.body.result.tools;
-  assert.equal(tools.length, 9);
+  assert.equal(tools.length, 11);
+  assert.ok(tools.some((t) => t.name === "get_capability_catalog"));
   const names = tools.map((t) => t.name).sort();
-  assert.deepEqual(names, ["delete_tool", "deploy_tool", "get_guide", "get_logs", "list_tools", "read_tool_data", "read_tool_file", "restart_tool", "update_tool_files"]);
+  assert.deepEqual(names, ["capture_platform_page", "delete_tool", "deploy_tool", "get_capability_catalog", "get_guide", "get_logs", "list_tools", "read_tool_data", "read_tool_file", "restart_tool", "update_tool_files"]);
   const del = tools.find((t) => t.name === "delete_tool");
   assert.equal(del.annotations.destructiveHint, true);
   assert.equal(tools.find((t) => t.name === "get_guide").annotations.readOnlyHint, true);
@@ -155,7 +156,7 @@ test("MCP:deploy_tool(static) → 浏览器 URL 直接可访问；update/read/li
 
 test("REST:/api/ai/tools、call、openapi.json 与 MCP 同源", async () => {
   const list = await (await fetch(BASE + "/api/ai/tools", { headers: { Authorization: "Bearer " + writeToken } })).json();
-  assert.equal(list.tools.length, 9);
+  assert.equal(list.tools.length, 11);
   const dep = await post("/api/ai/tools/deploy_tool/call", {
     id: "rest-site", type: "static", files: [{ path: "index.html", content: "<h1>REST-OK</h1>" }],
   }, writeToken);
@@ -387,7 +388,7 @@ test("MCP 双时代:版本不回显任意值、非法版本头 400 -32022、mode
   });
   assert.equal(modernListRes.status, 200);
   const modernList = await modernListRes.json();
-  assert.equal(modernList.result.tools.length, 9);
+  assert.equal(modernList.result.tools.length, 11);
   assert.equal(modernList.result.resultType, "complete");
   assert.equal(modernList.result.ttlMs, 3600000);
   assert.equal(modernList.result.cacheScope, "public");

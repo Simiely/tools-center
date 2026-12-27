@@ -46,7 +46,7 @@ async function btnSpin(btnId, fn, startMsg = "正在刷新…", doneMsg = "") {
 }
 
 /** 能力名 → 中文标签 */
-function capLabel(c) { return c === "browser" ? "🌐 浏览器" : c === "storage" ? "💾 存储" : c; }
+function capLabel(c) { return c === "browser:read" ? "🌐 浏览器只读" : c === "browser:interact" ? "🖱 浏览器交互" : c === "browser" ? "🌐 浏览器(旧)" : c === "storage" ? "💾 存储" : c; }
 
 /* ---------- 顶栏能力指示器 ---------- */
 async function loadCaps() {

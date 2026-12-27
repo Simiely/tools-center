@@ -39,7 +39,7 @@ cp -r templates/tool-template tools/my-tool/
 | `name` | ✅ | 显示名称 |
 | `type` | — | `app`(托管,默认) / `link`(跳转) |
 | `runtime` | ✅ | `node` / `python` / `deno` / `bun` |
-| `capabilities` | — | 声明需要的环境能力：`browser`(浏览器桥) / `storage`(数据目录) |
+| `capabilities` | — | 声明需要的平台能力（仅 app）：`storage`(数据目录) / `browser:read` / `browser:interact`（browser 两档需管理员按 revision 另授权；旧 `browser` 已拒绝） |
 | `entry` | ✅ | 入口文件（相对 manifest 所在目录） |
 | `port` | app 必填 | 工具监听端口（8100-8199） |
 | `health` | — | 健康检查路径，如 `/health` |
@@ -50,8 +50,8 @@ cp -r templates/tool-template tools/my-tool/
 | 变量 | 能力 | 说明 |
 |---|---|---|
 | `CAP_STORAGE_DIR` | storage | 本工具专属数据目录（持久化、随平台备份） |
-| `CAP_BROWSER_BASE` | browser | 浏览器桥基址（SDK `capBrowser()` 自动获取） |
-| `CAP_ENSURE_EP` | 全部 | 能力懒加载触发端点 |
+| `CAP_BROKER_URL` | 全部 app | 统一能力 broker 地址（SDK 自动使用） |
+| `CAP_TOKEN` | 全部 app | 每次启动动态签发的一次性令牌；不要打印/落盘/转发 |
 
 ## 注意
 

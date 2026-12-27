@@ -12,12 +12,13 @@
 | REST 调用工具 | `POST {BASE}/api/ai/tools/<工具名>/call`，请求体 = 该工具的 JSON 参数对象 |
 | OpenAPI 3.1 文档 | `GET {BASE}/api/ai/openapi.json` |
 | 接入规范（本文件） | MCP 工具 `get_guide` / MCP 资源 `tc://guide` |
+| 统一能力目录 | MCP 工具 `get_capability_catalog` / MCP 资源 `tc://capabilities` |
 
 - `{BASE}` = 平台对外地址（如 `http://192.168.2.1:2626`；平台设置里可配 `PUBLIC_BASE_URL`，影响返回的浏览器 URL）。
 - **鉴权**：请求头 `Authorization: Bearer tc_ai_...`（在网页「功能 → AI 接口」生成；明文只显示一次）。
   - `scope=author`（**默认推荐给自建 agent**）：可调用只读工具，并可新建工具、更新/覆盖/重启**由同一令牌创建**的工具；不能删除工具，不能修改人工工具或其他令牌创建的工具（403）；新建成功后平台在 `data/tool-meta.json` 记录 `owner: "ai"` 与 `ownerTokenId`
   - `scope=write`：调用全部工具（管理员兼容；可管理人工工具与删除工具，慎用）
-  - `scope=read`：只能调用只读工具（`get_guide`/`list_tools`/`read_tool_file`/`read_tool_data`/`get_logs`）
+  - `scope=read`：只能调用只读工具（`get_guide`/`list_tools`/`get_capability_catalog`/`capture_platform_page`/`read_tool_file`/`read_tool_data`/`get_logs`）
   - `read` 与 `author` 令牌的 `read_tool_file` 不能读取 `manifest.json`、`tool.json`、`.env*` 与 `data/` 目录（防泄露 env 密钥/业务数据），并拒绝符号链接目标与硬链接（`nlink>1`）绕过；管理员 `write` 令牌保持原有读取能力；`read_tool_data` 只按工具声明的白名单数据源读取，不接收调用方路径/URL
   - 令牌默认作用域为 `author`；显式传入非法 scope 会被拒绝；历史/未知 scope 按 `read` fail-closed 处理
   - 可生成多把命名令牌（`dsh-nas`、`4070s-agent`）并存、轮换、吊销；吊销后立即 401
@@ -45,13 +46,15 @@
 ```
 - 网页端「功能 → AI 接口」里的 **对外访问地址（PUBLIC_BASE_URL）** 填你浏览器能打开的 NAS 地址（如 `http://192.168.2.1:2626`）。`deploy_tool` 返回的 `url` 用它拼；不填时回退到请求的 Host（如果 AI 容器请求的是 `tools-center:2626`，用户浏览器打不开这个主机名）。
 
-## 2. 工具清单（9 个）
+## 2. 工具清单（11 个）
 
 | 工具 | 读写 | 作用 |
 |---|---|---|
 | `get_guide` | 只读 | 读取本规范 |
-| `list_tools` | 只读 | 列出已有工具（含浏览器访问 URL、运行状态、`revision` 与 `owner`）；声明了 `ai.read` 的工具附带 `dataSources`（`id/title/description/format`），非法声明附带 `aiError` |
-| `deploy_tool` | 写 | 创建/覆盖工具并返回浏览器 URL、`revision`、`owner`。展示网页用 `static`，需后端才用 `app`，外链用 `link`；app 型可带 `ai` 声明只读数据源；覆盖已有工具需 `expectedRevision`（`author` 必填；管理员可选） |
+| `get_capability_catalog` | 只读 | 读取统一能力目录：平台能力（`storage`、`browser:read`/`browser:interact` 及运行状态）与已部署 app 工具的只读数据源；不暴露内部路径/端口/令牌 |
+| `capture_platform_page` | 只读 | 用平台受控 headless 浏览器给平台自身页面截图（仅平台 origin；不执行任意 JS、不访问外部站点）；返回截图 URL 与尺寸/标题；需启用 browser worker |
+| `list_tools` | 只读 | 列出已有工具（含浏览器访问 URL、运行状态、`revision` 与 `owner`）；声明了 `ai.read` 的工具附带 `dataSources`（`id/title/description/format`），非法声明附带 `aiError`；同时返回 `platformCapabilities` |
+| `deploy_tool` | 写 | 创建/覆盖工具并返回浏览器 URL、`revision`、`owner`。展示网页用 `static`，需后端才用 `app`，外链用 `link`；app 型可带 `ai` 声明只读数据源、带 `capabilities` 声明平台能力需求；覆盖已有工具需 `expectedRevision`（`author` 必填；管理员可选） |
 | `update_tool_files` | 写 | 增量写入 `put` / 删除 `remove` 文件；static 即时生效，app 自动重启并等健康检查；需带 `expectedRevision`（`author` 必填；管理员可选）并返回最新 `revision` |
 | `read_tool_file` | 只读 | 读取工具文件（≤512KB；二进制返回 base64），迭代前确认现状；`read`/`author` 令牌禁读声明文件/`.env`/`data/`，拒绝符号链接/硬链接绕过 |
 | `read_tool_data` | 只读 | 读取工具声明的只读业务数据源（`tool` + `source`）：固定 GET `127.0.0.1:<工具端口>` 的声明路径，返回稳定信封；见下文「AI 只读数据源」 |
@@ -80,6 +83,7 @@
   // app 专用：
   "entry": "server.mjs",      // 默认 server.mjs
   "health": "/health",        // 默认 /health
+  "capabilities": ["storage", "browser:read"], // 可选：平台能力需求（仅 app）。storage / browser:read / browser:interact；browser 两档需管理员按 revision 另授权
   "ai": {                     // 可选：AI 只读数据源声明（v1 仅 app 型）
     "version": 1,
     "read": [
@@ -155,6 +159,7 @@ http.createServer((req, res) => {
 ```
 
 - 平台反代会为 app 的 HTML 响应注入 `window.__BASE__="/tool/<id>"`，页面内请求自己的接口可用 `__BASE__ + "/api/..."`（或相对路径）。
+- app 工具启动时平台注入 `CAP_BROKER_URL` 与一次性 `CAP_TOKEN`（每次进程启动重新签发，停止/更新/授权变化即失效）；`static`/`link` 不注入任何能力环境。工具代码应通过 `lib/sdk.js` 的 `capCatalog()` / `capReadData(tool, source)` / `capBrowser()` / `capStorageDir()` 调用能力，不要自行打印或持久化令牌。
 - `update_tool_files` 更新 app 文件后自动重启并等待健康检查；启动失败用 `get_logs` 看日志修正后 `restart_tool`。
 - **不能**通过 `update_tool_files` 修改 `tool.json` / `manifest.json`（防误删 env/dataFiles）；要改声明请用 `deploy_tool` + `overwrite: true`。
 
@@ -193,14 +198,48 @@ http.createServer((req, res) => {
 - **MCP 资源**：`resources/list` 会按同一份 `ai.read` 目录列出 `tc://tools/<toolId>/data/<sourceId>`；`resources/read` 复用同一个只读执行器，资源内容为原始 JSON 文本或 Markdown/文本。不提供 Resource Template（避免把任意 URI 当通用代理）。
 - 声明了 `ai` 但校验失败时：不会影响工具本身的托管与运行，只关闭该工具的 AI 数据读取，并在 `list_tools` 的 `aiError` 中给出诊断。
 
+### 平台能力与运行时桥（v0.19.0，`manifest.capabilities`）
+
+工具能力分为「声明需求」与「实际授权」两层：`manifest.capabilities` / `deploy_tool.capabilities` 只声明需要什么，声明本身不等于授权。
+
+| scope | 声明方式 | 权限与动作 | 如何生效 |
+|---|---|---|---|
+| `catalog:read` | 自动获得（所有 app） | 读取能力目录 | 进程启动时自动注入 |
+| `tool-data:read` | 自动获得（所有 app） | 读取其他工具 `ai.read` 只读数据源 | 进程启动时自动注入 |
+| `storage` | `capabilities: ["storage"]` | 工具专属数据目录 `CAP_STORAGE_DIR` | 声明即生效 |
+| `browser:read` | `capabilities: ["browser:read"]` | `open` / `screenshot` / `title` / `text` / `close` | 管理员按工具 id + revision 授权后生效 |
+| `browser:interact` | `capabilities: ["browser:interact"]` | 在 `browser:read` 基础上增加 `click` / `fill` / `press` / `scroll` | 管理员按工具 id + revision 授权后生效 |
+
+- **仅 app 型可声明能力**：`static`/`link` 声明任何 `capabilities` 都会被拒绝；旧声明 `"browser"` 不再接受，需拆成 `browser:read` 或 `browser:interact`。
+- **运行时令牌不落盘**：平台内存保存令牌 sha256，工具进程每次启动时动态下发 `CAP_TOKEN`；工具停止、代码 revision 变化、授权变更/撤销都会使旧令牌立即失效（运行中的工具会被重启以领取新 scope）。平台同时过滤子进程继承的环境变量（`*TOKEN*`/`*SECRET*`/`*PASSWORD*` 等与 `CAP_*`/`BROWSER_*`），避免工具拿到平台密钥或 worker 令牌。
+- **浏览器隔离**：浏览器能力由独立 sidecar worker（`browser-worker/`，headless Chromium）承载，不向工具暴露 CDP、任意 JS `eval`、`cmd`、`newtab`，也不向公网映射端口。平台要求目标 URL 命中 origin 白名单（`BROWSER_ALLOWED_ORIGINS` 或 `data/browser-policy.json`）；默认单主体最多同时打开 2 个页面、截图 ≤5MB、文本 ≤256KB。工具页面互相隔离归属，不能操作其他工具打开的页面。
+- **截图与审计**：截图写入 `data/captures/<subject>/`，经 `GET {BASE}/api/captures/<subject>/<file>.png` 读取；所有能力目录/数据读取/浏览器动作追加到 `data/audit/capabilities.jsonl`（不记录令牌明文、不记录 query 串）。
+- **平台内置截图**：`capture_platform_page` 使用 `subject=platform` 的只读通道（`browser:read`），只允许平台自身 origin（`PUBLIC_BASE_URL` 或 `127.0.0.1/localhost:<PORT>`），不受工具 origin 白名单影响。
+- **管理员授权 API**（需要管理员密码，通过 `X-Admin-Pass` 头或 body `pass`；AI 令牌不能自行授权）：
+  ```bash
+  # 查看可授权工具、当前 revision 与生效 scope
+  curl -s http://192.168.2.1:2626/api/admin/capability-grants -H "X-Admin-Pass: 管理员密码"
+  # 授权（revision 可选；传入时若与当前不一致返回 409）
+  curl -s -X POST http://192.168.2.1:2626/api/admin/capability-grants \
+    -H "X-Admin-Pass: 管理员密码" -H "Content-Type: application/json" \
+    -d '{"toolId":"my-app","scope":"browser:read","revision":"sha256:..."}'
+  # 撤销某档或全部
+  curl -s -X POST http://192.168.2.1:2626/api/admin/capability-grants/revoke \
+    -H "X-Admin-Pass: 管理员密码" -H "Content-Type: application/json" \
+    -d '{"toolId":"my-app","scope":"browser:read"}'
+  ```
+  授权绑定工具当前 revision：工具代码更新后旧授权自动失效，需管理员重新授权；授权文件 `data/capability-grants.json` 以 0600 保存。
+- **启用 browser worker（可选 sidecar）**：在部署环境设置 `BROWSER_ENABLED=true`、`BROWSER_WORKER_URL=http://browser-worker:8201`、双方一致的强随机 `BROWSER_WORKER_TOKEN`，并运行 `docker compose --profile browser up -d`。未配置 worker 时目录返回 `browser: disabled/unavailable`，平台其他功能不受影响。
+
 ## 4. 推荐工作流
 
 1. `get_guide` → 了解约定（或直接看 MCP 资源 `tc://guide`）
-2. `list_tools` → 避免和已有 id 冲突；查看已有工具的 `dataSources`
-3. 调用 `deploy_tool`（type=static，files 含 `index.html`；需要读业务数据时 type=app 并声明 `ai.read`）→ 拿到 `url`
-4. 把 `url` 给用户打开；后续修改用 `update_tool_files`（改哪些文件传哪些，不必整包重传）
-5. 读取工具业务数据：`read_tool_data { tool, source }`（或 MCP `resources/read tc://tools/<tool>/data/<source>`）
-6. 删除用 `delete_tool` + `confirm: true`
+2. `get_capability_catalog` → 查看平台能力状态与已部署工具只读数据源（或 MCP 资源 `tc://capabilities`）
+3. `list_tools` → 避免和已有 id 冲突；查看已有工具的 `dataSources`/`revision`
+4. 调用 `deploy_tool`（type=static，files 含 `index.html`；需要读业务数据时 type=app 并声明 `ai.read`；需要 storage/browser 时声明 `capabilities`）→ 拿到 `url`
+5. 把 `url` 给用户打开；需要浏览器验证平台页面时调用 `capture_platform_page`；后续修改用 `update_tool_files`（改哪些文件传哪些，不必整包重传）
+6. 读取工具业务数据：`read_tool_data { tool, source }`（或 MCP `resources/read tc://tools/<tool>/data/<source>`）
+7. 删除用 `delete_tool` + `confirm: true`
 
 ## 5. MCP 请求示例
 
@@ -243,7 +282,8 @@ curl -s http://192.168.2.1:2626/mcp \
 
 ## 6. 安全与限制
 
-- 平台信任模型：**工具是可执行的代码**（无沙箱）。请只在家庭内网使用，令牌泄露后立即在网页「功能 → AI 接口」吊销。推荐给 AI 的令牌使用 `scope=author`（只可新建/更新自己创建的工具，不能删除或改人工工具）；`scope=write` 仅作为管理员兼容权限。
+- 平台信任模型：**工具是可执行的代码**（无 OS 沙箱；能力 broker 是权限边界而不是进程隔离）。请只在家庭内网使用，令牌泄露后立即在网页「功能 → AI 接口」吊销。推荐给 AI 的令牌使用 `scope=author`（只可新建/更新自己创建的工具，不能删除或改人工工具）；`scope=write` 仅作为管理员兼容权限。
+- **能力权限冗余**：工具的 `capabilities` 声明只表示需求；`browser:read`/`browser:interact` 必须由管理员按 `toolId + revision` 显式授权，AI 令牌无法调用授权接口；代码更新或撤销后旧令牌立即 401；`static`/`link` 不注入能力环境；工具子进程不继承平台密钥与 worker 令牌。浏览器 worker 与平台分容器、仅 compose 内网可达，不映射宿主端口。
 - **原子性**：同一工具 id 的部署/覆盖/更新文件/删除/重启/暂停经进程内串行锁排队；部署/更新在 `tools/` 同盘候选目录完成并校验通过后才原子替换，失败自动回滚旧目录与旧进程；临时目录（`.tmp-*`/`.old-*`）不会被扫描成工具或纳入磁盘清理。
 - **参数校验**：`deploy_tool` 必须显式传 `type`，所有工具参数按 `inputSchema` 校验（未知字段拒绝）；`deploy_tool` 覆盖已有工具必须显式 `overwrite: true`，且覆盖前会把旧程序文件快照到 `data/backups/pre-overwrite/`；旧数据文件（`dataFiles` 声明 + 通用数据规则）保留。
 - **删除备份**：`delete_tool`（以及网页删除）必须 `confirm: true`，删除前自动生成单工具备份 `data/backups/tools-<id>-<ts>.zip` 及同名 `.sha256` 校验文件（备份失败则中止删除）；备份保留份数遵循 `BACKUP_KEEP`。

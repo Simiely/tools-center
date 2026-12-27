@@ -157,3 +157,21 @@ chown -R 1000:1000 /mnt/usb2/Configs/tools-center /mnt/usb2/Configs/workbuddy-cr
 - **写审计/幂等/限流**：写工具调用写入 `data/audit/ai-writes.jsonl`（不记录文件内容）；支持 `requestId` 幂等（同一令牌+工具+操作 10 分钟内回放首次结果，内存态）；每令牌写调用默认 120 次/分钟（`AI_WRITE_RATE_LIMIT` 可调），超限 `429 rate_limited`。
 - **测试安全网**：`npm test` 改为自动发现 `tests/*.test.mjs`，新增 `tool-revision`、`ai-safety`、`backup-mirror`、`ai-write-safety` 测试，全量 181 项通过（其中安全/回滚/备份/并发相关用真实 server 与故障注入验证）。
 - **边界**：上述是应用层防误操作冗余，不是沙箱；`scope=write` 令牌或管理员仍可操作全部工具，工具代码仍以同容器用户运行。平台继续仅内网使用，不暴露公网。
+
+
+---
+
+## 10. 统一能力运行时与受控浏览器（v0.19.0，2026-12-27）
+
+按《The Pragmatic Programmer》与《Refactoring》的「单一事实源 / 小接口 / 显式边界 / 可验证」原则，把工具能力从「共享浏览器桥 + 直连 CDP」改为「平台 broker + 最小 scope + 冗余授权」：
+
+- **scope 注册表唯一事实源**（`lib/capabilities/scopes.js`）：`catalog:read` / `tool-data:read`（app 默认只读）、`storage`（声明即用）、`browser:read`（open/screenshot/title/text/close）、`browser:interact`（click/fill/press/scroll，蕴含 read）。manifest/deploy 只接受 `storage` / `browser:read` / `browser:interact`，且仅 app 型可声明；旧 `"browser"` 直接拒绝，`static`/`link` 声明任何能力都拒绝。
+- **权限两层交集**：工具 `capabilities` 只是「需求声明」；浏览器两档必须管理员通过 `GET/POST /api/admin/capability-grants`、`POST /api/admin/capability-grants/revoke`（管理员密码，AI 令牌无权）按 `toolId + revision` 显式授权。代码更新导致 `revision` 变化后旧授权自动失效；授权/撤销会撤销旧令牌并重启运行中的工具领取新 scope。
+- **运行时令牌不落盘、短生命周期**：`lib/capabilities/tokens.js` 生成 `tc_cap_<随机>`，内存只保存 sha256；`manager.spawnChild` 每次启动动态签发 `CAP_TOKEN` 与 `CAP_BROKER_URL`（不写入 `tool.env`/`scanTools` 静态环境），停止、重启、崩溃、代码文件 revision 变化、授权撤销都会立即失效（`authenticateRuntimeRequest` 每次请求校验工具存在性与 revision 新鲜度）。`static`/`link` 不注入令牌。
+- **环境密钥隔离**：`manager.childBaseEnv()` 在启动工具子进程前过滤继承环境中的 `*TOKEN*`/`*SECRET*`/`*PASSWORD*`/`*PASSWD*`/`*CREDENTIAL*`/`*COOKIE*`/`*SESSION*` 与 `CAP_*`/`BROWSER_*`，防止工具直接读取 `BROWSER_WORKER_TOKEN` 等平台秘密（工具自身 manifest `env` 声明的变量仍按原机制保留）。
+- **受控浏览器 worker 独立容器**：新增 `browser-worker/server.mjs` 与 `browser-worker/Dockerfile`；只监听 compose 内网、不映射宿主端口，除 `/health` 外全部要求 worker Bearer 令牌；对工具只暴露白名单动作（无 CDP/`eval`/`cmd`/`newtab`）。每个页面独立 browserContext，主文档 origin 必须命中平台下发的 `allowOrigins`；平台侧再按 `BROWSER_ALLOWED_ORIGINS`/`data/browser-policy.json` 做白名单校验；默认单主体并发 2 页、截图 ≤5MB、文本 ≤256KB。
+- **页面归属与截图**：页面归属按 subject（`tool:<id>` / `platform`）隔离，不能操作其他工具页面；截图写入 `data/captures/<subject>/`，读取路由做 subject/file 白名单与目录边界校验；审计写入 `data/audit/capabilities.jsonl`（不含明文令牌、worker 令牌、query 串）。
+- **平台内置截图最小权限**：`platformScreenshot()` / AI 工具 `capture_platform_page` 使用 `subject=platform`、固定 `browser:read`，只允许 `PUBLIC_BASE_URL` 与 `127.0.0.1/localhost:<PORT>` 等平台自身 origin，不受工具白名单影响。
+- **默认关闭与可回滚**：缺少 worker 配置时 `browser` 状态为 `disabled/unavailable`，平台与工具托管不受影响；`docker-compose.yml` 中 worker 使用 `profiles: ["browser"]` 默认不启动，升级/回滚不影响现有服务。
+- **测试安全网**：新增 `tests/capabilities.test.mjs`（scope/令牌/目录/令牌注入/授权 revision/数据桥/审计/环境隔离）与 `tests/browser-broker.test.mjs`（假 worker 覆盖 open/截图/归属/两档 scope/origin/平台截图），并用本机真实 Chromium 验证 worker + broker 端到端截图成功。
+- **边界**：能力 broker 是应用层权限与行为边界，不替代 OS 沙箱；app 工具仍与平台在同一容器同一用户运行，受信任工具仍可访问本地文件系统。平台与浏览器 worker 均不暴露公网。

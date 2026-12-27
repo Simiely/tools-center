@@ -2,7 +2,7 @@
 
 把你写的各种轻量小工具(积分仪表盘、购书工作台、脚本服务…)以 **"放目录 + 写 `manifest.json`"** 的方式统一挂载到一个入口,统一托管进程,常驻在你的 NAS 上。
 
-> **当前状态:v0.18.0**——AI 接口(MCP 双时代 2025 legacy + 2026-07-28 modern/REST)与 **`static` 静态站点托管**：外部 AI（如 NAS 上的 DeepSeek Harness）用令牌自建展示网页/app 工具，浏览器直接打开。v0.18.0 重点补齐 **AI 写路径安全冗余**：令牌默认 `scope=author` + 工具归属（不能改人工/其他令牌工具、不能删除）、`revision/expectedRevision` 乐观并发（409 冲突不落盘）、回滚结果可验证（不再假阳性）、备份 `.sha256` + 离卷镜像 `BACKUP_MIRROR_DIR`、写审计/`requestId` 幂等/写限流；`npm test` 自动发现测试，全量 181 项通过。详见 [`CHANGELOG.md`](CHANGELOG.md)、[`docs/AI接口.md`](docs/AI接口.md)、[`docs/security.md`](docs/security.md) 与 [`docs/架构梳理.md`](docs/架构梳理.md)。
+> **当前状态:v0.19.0**——统一能力运行时与受控浏览器：`get_capability_catalog`（MCP 资源 `tc://capabilities`）统一发现平台能力与已部署工具只读数据源；app 工具启动时动态签发一次性 `CAP_TOKEN`（每次进程启动/代码 revision 变化即失效），基础只读 `catalog:read`/`tool-data:read`，`storage` 声明即用；`browser:read` / `browser:interact` 两档按 `toolId + revision` 由管理员授权，经平台 broker 转发独立 headless `browser-worker` sidecar（无任意 CDP/eval，origin 白名单、截图落盘与审计）；AI 工具 `capture_platform_page` 可对平台自身页面只读截图。`npm test` 全量 193 项通过。详见 [`CHANGELOG.md`](CHANGELOG.md)、[`docs/AI接口.md`](docs/AI接口.md)、[`docs/capabilities/browser.md`](docs/capabilities/browser.md)、[`docs/security.md`](docs/security.md) 与 [`docs/架构梳理.md`](docs/架构梳理.md)。
 
 ## 核心特性
 
@@ -10,7 +10,7 @@
 - **声明式接入**:工具只写 `manifest.json` 声明需求(运行时/能力/入口),平台负责装配环境
 - **三种工具类型**:`app`(托管进程)/ `link`(跳转)/ **`static`**(静态站点,零进程零端口,SPA 回退/ETag/Range/防路径穿越)
 - **AI 接口(MCP + REST)**:`POST /mcp`(Streamable HTTP,DeepSeek Harness 等远程 MCP 客户端可直连)+ `/api/ai/*`;内置生成 256 位长密令(`tc_ai_…`,只显示一次,SHA-256 存哈希,可多把轮换/吊销,scope=author/read/write,默认 author),外部 AI 可自建/更新自己的工具、查日志；删除与人工工具管理需 write 管理员令牌;网页「功能 → AI 接口」管理令牌与 `PUBLIC_BASE_URL`
-- **能力模块(可插拔)**:`browser`(浏览器桥,Edge/headless 双后端)/ `storage`(数据目录+备份),懒加载按需启动、空闲 600s 回收
+- **统一能力运行时(v0.19.0)**:app 工具默认只读 `catalog:read`/`tool-data:read`（统一能力目录 + 其他工具 `ai.read` 数据桥）；`storage` 声明即注入专属目录；受控浏览器分 `browser:read`/`browser:interact` 两档，管理员按 `toolId + revision` 授权，独立 headless Chromium sidecar + origin 白名单 + 截图/审计，旧 CDP 链路不暴露给工具
 - **进程托管**:崩溃自动拉起(退避 1s→30s)/ 健康检查 / 日志聚合(滚动+内存缓冲)
 - **生命周期控制**:卡片上一键 ⏸ 暂停(不再自动拉起)/ ▶ 恢复 / ↻ 重启;点击卡片直接打开工具
 - **内置存储管理**:顶栏「存储」— 磁盘残留(幽灵目录/无效配置/解除托管)分类可视,勾选批量清理,一键恢复托管
@@ -38,7 +38,7 @@ docker compose up -d           # http://localhost:2626
 
 | 文档 | 给谁看 | 内容 |
 |---|---|---|
-| [`docs/接入使用说明.md`](docs/接入使用说明.md) | 以后接入的 AI / Agent / 开发者 | **先看这份**：MCP / REST 快速接入、令牌权限、9 个工具、部署与写安全、NAS 升级回滚 |
+| [`docs/接入使用说明.md`](docs/接入使用说明.md) | 以后接入的 AI / Agent / 开发者 | **先看这份**：MCP / REST 快速接入、令牌权限、11 个工具、部署与写安全、NAS 升级回滚 |
 | [`docs/AI接口.md`](docs/AI接口.md) | 外部 AI / 部署者 | **AI 接口规范**:MCP/REST 端点、令牌、网络拓扑、static/app 约定与示例 |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | 开发者 | **当前架构主线**:主逻辑四条链路 + 支线辅助面 + 模块职责表 + 数据流 + API |
 | [`docs/架构梳理.md`](docs/架构梳理.md) | 开发者 | **主干框架 vs 附加模块**:简单清晰的模块划分、生命周期数据流、已识别简化点 |
@@ -46,7 +46,8 @@ docker compose up -d           # http://localhost:2626
 | [`docs/使用指南.md`](docs/使用指南.md) | 用户 | **接入你的小工具**(app/link、在线添加、字段速查) |
 | [`docs/deploy-nas.md`](docs/deploy-nas.md) | 部署者 | **部署指南**(群晖/iStoreOS/Windows/Docker) + 故障排查 |
 | [`docker-compose.nas.example.yml`](docker-compose.nas.example.yml) | 部署者 | **NAS 完整部署配置模板**(隐私路径 `/path/to/xxxx` 占位,复制替换即用) |
-| [`docs/sdk.md`](docs/sdk.md) | 工具作者 | **工具 SDK**(capBrowser/capStorageDir/懒加载机制) |
+| [`docs/sdk.md`](docs/sdk.md) | 工具作者 | **工具 SDK**（capCatalog/capReadData/capBrowser/capStorageDir 与运行时 broker） |
+| [`docs/capabilities/browser.md`](docs/capabilities/browser.md) | 工具作者/部署者 | **受控浏览器**（两档 scope、按 revision 授权、sidecar 与安全边界） |
 | [`docs/ROADMAP.md`](docs/ROADMAP.md) | 所有人 | **未来规划**:工具隔离、能力强制拦截、测试补强等已确认方向 |
 | [`docs/drag-drop.md`](docs/drag-drop.md) | 前端/未来的你 | **拖拽排序方案**:SortableJS 接入全记录 + 跟手调试踩坑(可复用) |
 | [`templates/tool-template/`](templates/tool-template/) | 工具作者 | **最小可运行 app 模板**(manifest + server.mjs + README) |
@@ -77,7 +78,7 @@ docker compose up -d           # http://localhost:2626
 ## 测试
 
 ```bash
-npm test          # 单元测试(node:test,零依赖,133 用例)
+npm test          # 单元/端到端测试(node:test,零依赖,193 用例)
 npm run check     # 全模块语法检查
 ```
 

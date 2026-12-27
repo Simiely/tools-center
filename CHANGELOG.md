@@ -1,5 +1,29 @@
 # CHANGELOG.md
 
+## v0.19.0 (2026-12-27) · 统一能力运行时与受控浏览器（按《The Pragmatic Programmer》/《Refactoring》复审落地）
+
+### 统一能力目录与只读运行时桥
+- 新增 scope 唯一事实源 `lib/capabilities/scopes.js`：`catalog:read`、`tool-data:read`（app 默认只读）、`storage`（声明即用）、`browser:read`、`browser:interact`；仅 app 可声明 `storage`/`browser:read`/`browser:interact`，旧 `"browser"` 与 `static`/`link` 声明均拒绝。
+- 新增 `lib/capabilities/tokens.js`：内存态随机不透明 `CAP_TOKEN`（`tc_cap_…`，只存 sha256），按工具/主体撤销；`manager.spawnChild` 每次启动动态签发 `CAP_BROKER_URL` + `CAP_TOKEN`，停止/重启/崩溃/revision 变化/授权变化立即失效，不写入静态 `tool.env`。
+- 新增 `lib/capabilities/catalog.js`：统一能力目录聚合平台能力状态与已部署工具 `ai.read` 只读源（不暴露内部路径/端口/令牌）。`get_capability_catalog` AI 工具与 MCP 资源 `tc://capabilities` 同源；`list_tools` 附带 `platformCapabilities`。
+- 新增 `lib/capabilities/runtime.js` 与 `/api/capabilities/runtime/{catalog,data/read,browser/action}`：令牌鉴权 + 工具存在性/revision 新鲜度校验 + scope 校验；只读数据桥复用 `lib/ai/read.js` 唯一执行器；运行时令牌调浏览器动作时再次做动作→scope 映射。
+- 新增 `lib/capabilities/grants.js`：管理员按 `toolId + revision` 授权（`GET/POST /api/admin/capability-grants`、`POST .../revoke`），授权文件 `data/capability-grants.json`（0600 原子写）；声明≠授权，代码更新后旧授权自动失效，授权/撤销会撤销旧令牌并重启运行中工具。
+- 重写 `lib/sdk.js`：`capCatalog()`、`capReadData(tool, source)`、`capBrowser()`（仅 open/screenshot/title/text/close/click/fill/press/scroll）、`capStorageDir()`；移除旧 `ensure()` 与直连 CDP/eval/cmd/tabs/newtab。
+- 安全冗余：`manager.childBaseEnv()` 过滤工具子进程继承的 `*TOKEN*`/`*SECRET*`/`*PASSWORD*`/`*CREDENTIAL*`/`*COOKIE*`/`*SESSION*` 与 `CAP_*`/`BROWSER_*`，防止工具拿到 worker 令牌等平台密钥；`lib/core/capability.js` 仅注入 `CAP_STORAGE_DIR`；`lib/capabilities/index.js` 只注册 storage，旧 browser 宿主不再注册。
+
+### 受控浏览器（独立 sidecar）
+- 新增 `browser-worker/server.mjs`（零依赖）与 `browser-worker/Dockerfile`（node:22-slim + Chromium + 中文字体）：独立 headless Chromium，除 `/health` 外全部要求 `BROWSER_WORKER_TOKEN`；每页独立 browserContext；仅受控动作，无任意 CDP/JS eval 暴露。
+- 新增 `lib/capabilities/browser-policy.js` 与 `browser-broker.js`：`BROWSER_ENABLED`/`BROWSER_WORKER_URL`/`BROWSER_WORKER_TOKEN`/`BROWSER_ALLOWED_ORIGINS`/超时/大小/并发限制；origin 白名单（平台与 worker 双重校验）、危险地址拒绝、页面归属按 subject 隔离、截图 `data/captures/<subject>/` 经 `/api/captures/...` 读取、审计追加 `data/audit/capabilities.jsonl`（不含令牌/query）。
+- 新增 AI 工具 `capture_platform_page`：平台自身页面只读截图（`subject=platform`、固定 `browser:read`，只允许平台 origin；不访问外部站点），用于平台自检与页面验收。
+- 编排与 CI：`docker-compose.yml` / `docker-compose.nas.example.yml` 增加可选 `browser-worker` 服务（`profiles: ["browser"]`，默认不启动，不映射宿主端口）；GitHub Actions 增加 `build-browser-worker` 构建 `ghcr.io/simiely/tools-center-browser-worker`；`scripts/check.mjs` 纳入 `browser-worker/`。
+
+### 测试、文档与版本
+- 新增 `tests/capabilities.test.mjs`（scope 校验、令牌不落明文、目录、static/旧 browser 拒绝、动态令牌注入与撤销、revision 新鲜度、管理员授权/更新失效/撤销、数据桥、审计、环境秘密隔离）；新增 `tests/browser-broker.test.mjs`（假 worker 覆盖健康、open 上限、截图访问、origin 拒绝、页面归属、两档 scope、eval/cmd 拒绝、平台截图与审计）。
+- 更新 `tests/mcp-e2e.test.mjs`（AI 工具 9→11）、`tests/manifest.test.mjs`、`tests/registry.test.mjs`、`tests/static.test.mjs` 断言。
+- 用本机真实 Chromium 走平台 broker + worker 端到端实测 `capture_platform_page` 成功（PNG 79KB，中文标题正确）。
+- `npm run check` 通过（78 文件）；`npm test` **193/193** 通过。
+- 更新 `docs/AI接口.md`、`docs/capabilities/browser.md`、`docs/sdk.md`、`docs/security.md`、`docs/架构梳理.md`、`docs/ARCHITECTURE.md`、`docs/deploy-nas.md`、`docs/ROADMAP.md`、`README.md`、`templates/tool-template/README.md`；版本升至 `0.19.0`。
+
 ## v0.18.0 (2026-12-26) · 安全冗余与并发控制（按《Refactoring》第 2 版计划执行）
 
 ### 安全网 / 门禁

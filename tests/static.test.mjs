@@ -45,7 +45,8 @@ after(() => {
 
 test("validate:static 无需 cmd/port", () => {
   assert.deepEqual(validate({ id: "s1", name: "S", type: "static" }), []);
-  assert.equal(validate({ id: "s2", name: "S", type: "static", capabilities: ["network"] }).some((e) => e.includes("能力未注册")), true, "已移除 network 空壳能力");
+  const staticErrs = validate({ id: "s2", name: "S", type: "static", capabilities: ["storage"] });
+  assert.ok(staticErrs.some((e) => e.includes("仅支持 app 型工具")), "static 不允许声明任何平台能力");
 });
 
 test("scanTools:static 合法/缺 index.html 无效", () => {

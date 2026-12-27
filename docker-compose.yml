@@ -23,6 +23,14 @@ services:
       # 管理员密码：首次访问网页时设置（存储为 sha256，不落明文）。
       # 不设环境变量也行——首次打开页面会弹窗引导设置。
       # - ADMIN_PASSWORD=${ADMIN_PASSWORD:-}
+      # (可选, v0.19.0) 受控浏览器：默认关闭；启用时需同时设置 BROWSER_ENABLED=true
+      # 与 BROWSER_WORKER_TOKEN（与下方 browser-worker 服务共享），并用
+      # `docker compose --profile browser up -d` 启动 worker sidecar。
+      - BROWSER_ENABLED=${BROWSER_ENABLED:-false}
+      - BROWSER_WORKER_URL=${BROWSER_WORKER_URL:-http://browser-worker:8201}
+      - BROWSER_WORKER_TOKEN=${BROWSER_WORKER_TOKEN:-}
+      # 允许工具访问的 origin 白名单（逗号分隔；平台内置截图只允许平台自身 origin，不受此项影响）
+      - BROWSER_ALLOWED_ORIGINS=${BROWSER_ALLOWED_ORIGINS:-}
     # 关键：绕过路由器上的 Clash fake-ip DNS（198.18.x.x 假地址）。
     # 若 iStoreOS/OpenWrt 开了 fake-ip 模式，容器默认 DNS 会拿到假 IP，
     # 容器直连假 IP 必然超时（workbuddy 查询 8s 超时即此因）。
@@ -47,3 +55,28 @@ services:
       timeout: 5s
       retries: 3
       start_period: 15s
+
+  # ---- 可选：受控浏览器 sidecar（v0.19.0） ----
+  # 默认不启动（profiles: browser）；启用步骤：
+  #   1) 在 .env 或环境变量设置 BROWSER_WORKER_TOKEN=<至少 32 位随机串>、BROWSER_ENABLED=true
+  #   2) docker compose --profile browser up -d
+  # 只暴露在 compose 内部网络，不映射宿主端口；平台进程通过 BROWSER_WORKER_URL 访问。
+  browser-worker:
+    profiles: ["browser"]
+    image: ghcr.io/simiely/tools-center-browser-worker:main
+    container_name: tools-center-browser-worker
+    environment:
+      - PORT=8201
+      - CHROME_PATH=/usr/bin/chromium
+      - BROWSER_WORKER_TOKEN=${BROWSER_WORKER_TOKEN:-}
+    expose:
+      - "8201"
+    mem_limit: 1g
+    restart: unless-stopped
+    pull_policy: always
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8201/health').then(r=>r.json()).then(j=>process.exit(j.connected?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s

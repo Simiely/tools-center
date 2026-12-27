@@ -71,23 +71,22 @@ manager.reconcile(tool): 比对配置指纹/进程状态 → spawn(工具进程,
 
 **关键文件**：`registry.js`（发现/校验/增删）+ `manager.js`（进程监督/对账）+ `manifest.js`（声明解析）。
 
-### ③ 能力生命周期（懒加载）
+### ③ 能力运行时（v0.19.0，按需授权）
 
 ```
-工具 manifest 声明 capabilities: ["browser"]
+工具 manifest 声明 capabilities: ["storage" | "browser:read" | "browser:interact"]（仅 app）
       ↓
-装配器注入 env(CAP_* 占位,不启动)
+平台为 app 注入 CAP_STORAGE_DIR（storage 声明即用）与一次性 CAP_BROKER_URL/CAP_TOKEN
+（每次启动签发；其中基础只读 scope = catalog:read + tool-data:read）
       ↓
-工具 SDK 首次调用 capBrowser()
+工具 SDK 调 capCatalog()/capReadData()/capBrowser() → 平台 broker 鉴权 + scope + 审计
       ↓
-POST /api/capabilities/browser/ensure
+browser 两档需管理员按 toolId + revision 授权；broker 校验 origin/页面归属后转发独立 browser-worker
       ↓
-状态机: idle → starting → running
-      ↓
-空闲 600s → recycling → idle(回收)
+代码 revision 变化、停止/重启、撤销授权 → 旧令牌立即失效
 ```
 
-**状态机**（`capabilities/index.js`）：`idle → starting → running → recycling → idle`，异常 `→ error`。
+详见 [`docs/AI接口.md`](AI接口.md) 与 [`docs/capabilities/browser.md`](capabilities/browser.md)。
 
 ### ④ 请求链路
 
@@ -145,15 +144,19 @@ HTML 响应注入 __BASE__ = /tool/<id>(子路径挂载)
 | 模块 | 职责 |
 |---|---|
 | `index.js` | 注册表 + 懒加载基座（状态机） |
-| `browser/` | 浏览器桥：CDP 代理（dev 真实 Edge / headless Chromium 双后端） |
-| `storage/` | 存储能力：数据目录（无进程） |
+| `scopes.js/tokens.js/grants.js` | scope 唯一事实源、内存态运行时令牌（只存 sha256）、按 toolId+revision 授权 |
+| `catalog.js/runtime.js` | 统一能力目录（平台能力+工具只读数据源）、运行时 broker 鉴权与数据桥 |
+| `browser-policy.js/browser-broker.js` | 浏览器 origin 策略、截图/归属/并发/审计；对工具唯一入口 |
+| `browser-worker/server.mjs`（根目录 `browser-worker/`） | 独立 headless Chromium sidecar，仅受控动作（无任意 CDP/eval） |
+| `storage/` | 存储能力：数据目录（无进程；声明即注入） |
+| `browser/`（历史） | 旧 Edge/headless daemon 代码保留但不注册、不向工具暴露 |
 
 ### 其他
 
 | 文件 | 职责 |
 |---|---|
 | `lib/routes/` | 路由注册表(按域拆分,v0.11.0):`index.js`(合并+matchRoute) + `helpers.js`(共享工具) + `tools-proxy`(反代)/`tools-crud`(增删查)/`tools-files`(日志+上传)/`tools-prefix`(单工具控制)/`backup`/`webdav`/`admin`(密码)/`disk`(存储)/`cap`(能力+静态) |
-| `lib/sdk.js` | 工具侧 SDK（capBrowser/capStorageDir，懒加载封装） |
+| `lib/sdk.js` | 工具侧 SDK（capCatalog/capReadData/capBrowser/capStorageDir，统一经 broker） |
 | `public/` | 门户 UI(零框架):`index.html` + `js/{api,ui,cards,detail,disk,app}.js`(六文件,v0.11) |
 | `server.mjs` | 入口薄层(43 行):启动序列 + createServer + upgrade + listen |
 | `templates/tool-template/` | 最小可运行工具模板 |
@@ -183,9 +186,9 @@ data/webdav.json       ← WebDAV 配置
 
 | 变量 | 能力 | 说明 |
 |---|---|---|
-| `CAP_STORAGE_DIR` | storage | 工具专属数据目录 |
-| `CAP_BROWSER_BASE` | browser | 浏览器桥基址（SDK ensure 后获取） |
-| `CAP_ENSURE_EP` | 全部 | 懒加载触发端点（平台 API） |
+| `CAP_STORAGE_DIR` | storage | 工具专属数据目录（声明即注入） |
+| `CAP_BROKER_URL` | 全部 app | 运行时 broker 基址：`http://127.0.0.1:<平台端口>/api/capabilities/runtime` |
+| `CAP_TOKEN` | 全部 app | 一次性运行时令牌（只存 sha256；停止/重启/revision 变化/授权变化即失效）；static/link 不注入 |
 
 ---
 
@@ -203,7 +206,11 @@ data/webdav.json       ← WebDAV 配置
 | POST | /api/tools/<id>/restart | 重启工具 |
 | POST | /api/tools/<id>/pause \| /resume | 暂停/恢复工具（持久化） |
 | GET | /api/capabilities | 能力状态（含 error） |
-| POST | /api/capabilities/<name>/ensure | 懒加载触发 |
+| POST | /api/capabilities/<name>/ensure | 管理员：能力 ensure（storage） |
+| GET | /api/capabilities/runtime/catalog | 工具运行时能力目录（Bearer CAP_TOKEN） |
+| POST | /api/capabilities/runtime/data/read | 工具运行时只读数据桥（Bearer CAP_TOKEN） |
+| POST | /api/capabilities/runtime/browser/action | 工具运行时受控浏览器动作（Bearer CAP_TOKEN + scope） |
+| GET/POST | /api/admin/capability-grants（及 /revoke） | 管理员按 toolId+revision 授予/撤销浏览器能力 |
 | GET | /api/logs/<id> | 工具日志（最近 200 行） |
 | POST | /api/backup · /api/restore | 本地备份/恢复 |
 | GET/POST | /api/webdav[/test/upload/download] | WebDAV 配置与同步 |
@@ -235,7 +242,7 @@ data/webdav.json       ← WebDAV 配置
 
 - 数据写 `CAP_STORAGE_DIR`，不要写在代码目录
 - 端口用 `process.argv[2]` 读取
-- 需要浏览器能力：声明 `"capabilities": ["browser"]`，SDK `capBrowser()`
+- 需要浏览器能力：声明 `"capabilities": ["browser:read"]` 或 `["browser:interact"]`（仅 app；还需管理员按 revision 授权），SDK `capBrowser()`；旧 `"browser"` 已拒绝
 - 三种接入方式：网页表单 / zip 上传 / Git 导入（详见 `docs/sdk.md`、`templates/tool-template/`）
 
 ### 新增能力（平台作者）

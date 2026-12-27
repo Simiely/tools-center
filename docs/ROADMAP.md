@@ -19,7 +19,7 @@
 
 > 状态:已记录方向(见 docs/security.md 第 6 节),暂缓
 
-- `capabilities`(browser/storage)目前只是声明,未做强制
+- `capabilities`（v0.19.0 起）：storage 声明即用；browser 两档按工具 revision 授权、经 broker + 独立 sidecar 强校验（旧 CDP 链路已关闭）
 - 改为工具进程权限校验
 
 ---
