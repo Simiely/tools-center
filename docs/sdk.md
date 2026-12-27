@@ -21,6 +21,8 @@ const browser = await capBrowser();     // 受控浏览器句柄（需管理员�
 ### `capStorageDir()`
 返回工具专属数据目录（`CAP_STORAGE_DIR` 环境变量）。仅当 `manifest.capabilities` 包含 `"storage"` 时平台注入；未声明返回 `null`。**所有持久化数据写这里**——平台备份/恢复、WebDAV 同步以它为边界。
 
+平台在启动工具进程前会创建并校验该目录（Linux/容器权限 `0700`，Windows 忽略 mode）；目录已被普通文件占用等准备失败时，工具会被拒绝启动并返回明确错误，不会带病运行。工具可以直接读写该目录，无需每次自行 `mkdir`；磁盘满、权限被外部修改等运行时写入错误仍由工具正常捕获处理。
+
 ### `capCatalog()`
 `GET {CAP_BROKER_URL}/catalog`（`catalog:read`，所有 app 默认获得）。返回 `{ catalog, text }`：
 - `catalog.platform`：`storage` 与 `browser` 的状态、scopes/actions；不暴露 worker 地址/内部端口/令牌。
@@ -57,7 +59,7 @@ broker 失败时 SDK 抛出 `Error`，附带 `code`（如 `unauthorized`、`toke
 |---|---|
 | `CAP_BROKER_URL` | 平台 broker 基址：`http://127.0.0.1:<平台端口>/api/capabilities/runtime` |
 | `CAP_TOKEN` | 一次性运行时令牌（`tc_cap_...`）；进程停止/重启、代码 revision 变化、授权变化或撤销后立即失效。不要打印、落盘或转发 |
-| `CAP_STORAGE_DIR` | 声明 `storage` 时的工具专属数据目录 |
+| `CAP_STORAGE_DIR` | 声明 `storage` 时的工具专属数据目录；平台在启动前创建并保证存在（新建目录 `0700`） |
 
 平台启动子进程时会过滤 `*TOKEN*`/`*SECRET*`/`*PASSWORD*`/`*CREDENTIAL*` 等与 `CAP_*`/`BROWSER_*` 继承变量，但工具仍不应把 `CAP_TOKEN` 暴露到自身 HTTP 响应/日志中。
 

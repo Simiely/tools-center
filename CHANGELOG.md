@@ -1,5 +1,20 @@
 # CHANGELOG.md
 
+## v0.19.1 (2026-12-27) · storage 数据目录启动前保证（根因修复）
+
+### 根因与修复
+- 修复 `capabilities: ["storage"]` 只注入 `CAP_STORAGE_DIR`、未创建目录导致 app 首次写文件 `ENOENT` 的缺陷。
+- `lib/capabilities/storage/index.js` 新增权威导出 `toolDataDir(toolId)`（校验工具 id、纯路径生成）与 `ensureToolDataDir(toolId)`（幂等 `mkdirSync(..., { recursive: true, mode: 0o700 })`）。
+- `lib/core/capability.js` 与 `lib/core/backup.js` 统一引用 `toolDataDir`，消除工具数据目录路径在多处硬编码的重复。
+- `lib/core/manager.js` 在 `spawnChild()` 签发 `CAP_TOKEN`、启动进程前为声明 `storage` 的工具准备目录；目录被普通文件占用等失败场景拒绝启动，记录明确错误（`存储目录准备失败: ...`），不产生无令牌却运行的半成品。
+- `lib/core/deploy.js` 部署健康失败消息附带 manager 真实失败原因，便于 AI/调用方定位。
+
+### 测试与文档
+- 新增 `tests/storage-dir.test.mjs`：覆盖路径纯函数、幂等创建、`0700` 权限、非法 id 拒绝、文件占位冲突失败。
+- 扩展 `tests/capabilities.test.mjs`：覆盖真实写文件、目录权限、目录被删后重启重建、未声明 `storage` 不创建目录、准备失败拒绝启动并回滚。
+- 更新 `docs/sdk.md`、`docs/AI接口.md`、`docs/ARCHITECTURE.md`、`docs/接入使用说明.md`、`templates/tool-template/README.md`、`templates/tool-template/server.mjs`，明确平台启动前目录保证与权限约定。
+- `npm run check` 通过（78 文件）；`npm test` **195/195** 通过；`python3 tools/repo-kit/check_repo.py --root .` PASS；版本升至 `0.19.1`。
+
 ## v0.19.0 (2026-12-27) · 统一能力运行时与受控浏览器（按《The Pragmatic Programmer》/《Refactoring》复审落地）
 
 ### 统一能力目录与只读运行时桥

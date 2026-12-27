@@ -8,9 +8,10 @@ import path from "node:path";
 const port = parseInt(process.argv[2] || process.env.PORT || "8150", 10);
 
 // 能力注入(由平台装配器写入):
-//   CAP_STORAGE_DIR  → storage 能力:本工具专属数据目录(持久化,随备份)
+//   CAP_STORAGE_DIR  → storage 能力:本工具专属数据目录(平台启动前已创建并保证存在,新建0700;持久化,随备份)
 //   CAP_ENSURE_EP    → 能力懒加载触发端点(SDK capBrowser() 内部使用)
-const storageDir = process.env.CAP_STORAGE_DIR || path.join(process.cwd(), ".data");
+const platformStorageDir = process.env.CAP_STORAGE_DIR || "";
+const storageDir = platformStorageDir || path.join(process.cwd(), ".data"); // 独立调试时回退到本地 .data
 
 const server = http.createServer(async (req, res) => {
   const out = { ok: true, name: "my-tool", storageDir: storageDir || null };
@@ -23,7 +24,8 @@ const server = http.createServer(async (req, res) => {
     if (req.url === "/note" && req.method === "POST") {
       let body = "";
       for await (const c of req) body += c;
-      fs.mkdirSync(storageDir, { recursive: true });
+      // 平台托管时 CAP_STORAGE_DIR 已由平台创建；仅独立调试回退 .data 时补建目录
+      if (!platformStorageDir) fs.mkdirSync(storageDir, { recursive: true });
       fs.writeFileSync(path.join(storageDir, "note.txt"), body.slice(0, 1000));
       out.saved = true;
     } else if (req.url === "/note") {

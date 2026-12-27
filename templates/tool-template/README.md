@@ -49,12 +49,12 @@ cp -r templates/tool-template tools/my-tool/
 
 | 变量 | 能力 | 说明 |
 |---|---|---|
-| `CAP_STORAGE_DIR` | storage | 本工具专属数据目录（持久化、随平台备份） |
+| `CAP_STORAGE_DIR` | storage | 本工具专属数据目录（持久化、随平台备份；平台启动前创建并保证存在，新建目录 `0700`） |
 | `CAP_BROKER_URL` | 全部 app | 统一能力 broker 地址（SDK 自动使用） |
 | `CAP_TOKEN` | 全部 app | 每次启动动态签发的一次性令牌；不要打印/落盘/转发 |
 
 ## 注意
 
-- 数据写 `CAP_STORAGE_DIR`，**不要**写在工具代码目录里（代码目录可能被更新覆盖）
+- 数据写 `CAP_STORAGE_DIR`（平台已保证目录存在，直接读写即可；独立调试回退 `.data` 时才需要自行创建），**不要**写在工具代码目录里（代码目录可能被更新覆盖）
 - 端口由平台托管，代码里用 `process.argv[2]` 读取（不要写死）
 - 更多能力用法见 `docs/capabilities/browser.md` 与 `docs/sdk.md`

@@ -159,7 +159,7 @@ http.createServer((req, res) => {
 ```
 
 - 平台反代会为 app 的 HTML 响应注入 `window.__BASE__="/tool/<id>"`，页面内请求自己的接口可用 `__BASE__ + "/api/..."`（或相对路径）。
-- app 工具启动时平台注入 `CAP_BROKER_URL` 与一次性 `CAP_TOKEN`（每次进程启动重新签发，停止/更新/授权变化即失效）；`static`/`link` 不注入任何能力环境。工具代码应通过 `lib/sdk.js` 的 `capCatalog()` / `capReadData(tool, source)` / `capBrowser()` / `capStorageDir()` 调用能力，不要自行打印或持久化令牌。
+- app 工具启动时平台注入 `CAP_BROKER_URL` 与一次性 `CAP_TOKEN`（每次进程启动重新签发，停止/更新/授权变化即失效）；`static`/`link` 不注入任何能力环境。工具代码应通过 `lib/sdk.js` 的 `capCatalog()` / `capReadData(tool, source)` / `capBrowser()` / `capStorageDir()` 调用能力，不要自行打印或持久化令牌。声明 `storage` 时，平台在启动前创建并校验 `CAP_STORAGE_DIR`（目录准备失败则拒绝启动并返回明确错误），工具直接读写即可。
 - `update_tool_files` 更新 app 文件后自动重启并等待健康检查；启动失败用 `get_logs` 看日志修正后 `restart_tool`。
 - **不能**通过 `update_tool_files` 修改 `tool.json` / `manifest.json`（防误删 env/dataFiles）；要改声明请用 `deploy_tool` + `overwrite: true`。
 
@@ -206,7 +206,7 @@ http.createServer((req, res) => {
 |---|---|---|---|
 | `catalog:read` | 自动获得（所有 app） | 读取能力目录 | 进程启动时自动注入 |
 | `tool-data:read` | 自动获得（所有 app） | 读取其他工具 `ai.read` 只读数据源 | 进程启动时自动注入 |
-| `storage` | `capabilities: ["storage"]` | 工具专属数据目录 `CAP_STORAGE_DIR` | 声明即生效 |
+| `storage` | `capabilities: ["storage"]` | 工具专属数据目录 `CAP_STORAGE_DIR`（平台启动前创建并保证存在，新建目录 `0700`） | 声明即生效 |
 | `browser:read` | `capabilities: ["browser:read"]` | `open` / `screenshot` / `title` / `text` / `close` | 管理员按工具 id + revision 授权后生效 |
 | `browser:interact` | `capabilities: ["browser:interact"]` | 在 `browser:read` 基础上增加 `click` / `fill` / `press` / `scroll` | 管理员按工具 id + revision 授权后生效 |
 

@@ -76,8 +76,8 @@ manager.reconcile(tool): 比对配置指纹/进程状态 → spawn(工具进程,
 ```
 工具 manifest 声明 capabilities: ["storage" | "browser:read" | "browser:interact"]（仅 app）
       ↓
-平台为 app 注入 CAP_STORAGE_DIR（storage 声明即用）与一次性 CAP_BROKER_URL/CAP_TOKEN
-（每次启动签发；其中基础只读 scope = catalog:read + tool-data:read）
+平台为 app 注入 CAP_STORAGE_DIR（storage 声明即用；启动前由 manager 调用 storage.ensureToolDataDir 创建并校验，失败则拒绝启动）
+与一次性 CAP_BROKER_URL/CAP_TOKEN（每次启动签发；其中基础只读 scope = catalog:read + tool-data:read）
       ↓
 工具 SDK 调 capCatalog()/capReadData()/capBrowser() → 平台 broker 鉴权 + scope + 审计
       ↓
@@ -148,7 +148,7 @@ HTML 响应注入 __BASE__ = /tool/<id>(子路径挂载)
 | `catalog.js/runtime.js` | 统一能力目录（平台能力+工具只读数据源）、运行时 broker 鉴权与数据桥 |
 | `browser-policy.js/browser-broker.js` | 浏览器 origin 策略、截图/归属/并发/审计；对工具唯一入口 |
 | `browser-worker/server.mjs`（根目录 `browser-worker/`） | 独立 headless Chromium sidecar，仅受控动作（无任意 CDP/eval） |
-| `storage/` | 存储能力：数据目录（无进程；声明即注入） |
+| `storage/` | 存储能力：数据目录唯一权威路径 + 启动前创建/校验（无进程；声明即注入） |
 | `browser/`（历史） | 旧 Edge/headless daemon 代码保留但不注册、不向工具暴露 |
 
 ### 其他
@@ -171,7 +171,7 @@ HTML 响应注入 __BASE__ = /tool/<id>(子路径挂载)
 
 ```
 tools/<id>/            ← 代码 + manifest(挂载卷;⚠️ 独立仓库 bind mount 挂载点平台无法删除,见 deploy-nas 警告)
-data/tools/<id>/       ← 工具数据(CAP_STORAGE_DIR 指向这里,备份边界)
+data/tools/<id>/       ← 工具数据(CAP_STORAGE_DIR 指向这里,平台启动前创建;新建0700;备份边界)
 data/backups/<ts>/     ← 本地备份(含 _manifest.json 快照)
 data/logs/<id>.log     ← 滚动日志(按天,保留7天)
 data/admin-pass.json   ← 管理员密码摘要(不存在 = 无密码)
@@ -186,7 +186,7 @@ data/webdav.json       ← WebDAV 配置
 
 | 变量 | 能力 | 说明 |
 |---|---|---|
-| `CAP_STORAGE_DIR` | storage | 工具专属数据目录（声明即注入） |
+| `CAP_STORAGE_DIR` | storage | 工具专属数据目录（声明即注入；启动前平台创建并保证存在，新建目录 0700） |
 | `CAP_BROKER_URL` | 全部 app | 运行时 broker 基址：`http://127.0.0.1:<平台端口>/api/capabilities/runtime` |
 | `CAP_TOKEN` | 全部 app | 一次性运行时令牌（只存 sha256；停止/重启/revision 变化/授权变化即失效）；static/link 不注入 |
 

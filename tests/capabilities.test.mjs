@@ -169,11 +169,23 @@ http.createServer((req, res) => {
   assert.equal(d.status, 200, d.text);
 
   const capServer = `import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
 const port = parseInt(process.argv[2] || "0", 10);
 const send = (res, code, obj) => { const b = JSON.stringify(obj); res.writeHead(code, {"Content-Type":"application/json"}); res.end(b); };
 http.createServer(async (req, res) => {
   if (req.url === "/health") return send(res, 200, { ok: true });
   if (req.url === "/token") return send(res, 200, { token: process.env.CAP_TOKEN || "" });
+  if (req.url === "/write") {
+    const dir = process.env.CAP_STORAGE_DIR || "";
+    const f = path.join(dir, "probe.txt");
+    try {
+      fs.writeFileSync(f, "ok", "utf8");
+      return send(res, 200, { ok: true, content: fs.readFileSync(f, "utf8"), dirExists: fs.statSync(dir).isDirectory() });
+    } catch (e) {
+      return send(res, 200, { ok: false, error: e.code + ": " + e.message, dirExists: fs.existsSync(dir) });
+    }
+  }
   if (req.url === "/check") {
     const r = await fetch(process.env.CAP_BROKER_URL + "/catalog", { headers: { Authorization: "Bearer " + process.env.CAP_TOKEN } });
     const j = await r.json().catch(() => null);
@@ -201,6 +213,18 @@ http.createServer(async (req, res) => {
   assert.equal(check.hasBroker, true);
   assert.equal(check.tokenPrefix, "tc_cap_");
   assert.equal(check.hasStorage, true, "storage 声明即注入 CAP_STORAGE_DIR");
+  const capStorageDir = path.join(DATA_DIR, "tools", "cap-app");
+  assert.equal(fs.existsSync(capStorageDir), true, "storage 声明后平台必须在启动前创建工具数据目录");
+  assert.equal(fs.statSync(capStorageDir).isDirectory(), true);
+  if (process.platform !== "win32") {
+    assert.equal(fs.statSync(capStorageDir).mode & 0o777, 0o700, "工具数据目录应使用最小权限 0700");
+  }
+  const writeRes = await (await fetch(toolUrl + "write")).json();
+  assert.equal(writeRes.ok, true, JSON.stringify(writeRes));
+  assert.equal(writeRes.dirExists, true);
+  assert.equal(writeRes.content, "ok");
+  assert.equal(fs.readFileSync(path.join(capStorageDir, "probe.txt"), "utf8"), "ok");
+  assert.equal(fs.existsSync(path.join(DATA_DIR, "tools", "data-app")), false, "未声明 storage 的 app 不得被创建数据目录");
   assert.equal(check.leaksWorkerToken, false, "工具不得继承 BROWSER_WORKER_TOKEN");
   assert.equal(check.leaksPlatformToken, false, "工具不得继承平台 TOKEN 类环境变量");
   assert.equal(check.status, 200, JSON.stringify(check));
@@ -231,6 +255,34 @@ http.createServer(async (req, res) => {
   const stale = await post("/api/capabilities/runtime/data/read", { tool: "data-app", source: "metrics" }, raw);
   assert.equal(stale.status, 401, stale.text);
   assert.equal(stale.body.code, "token_stale");
+
+  // 数据目录被外部移除后，重启工具必须重新创建目录并保持可写
+  fs.rmSync(capStorageDir, { recursive: true, force: true });
+  const restart = await post("/api/tools/cap-app/restart", {});
+  assert.equal(restart.status, 200, restart.text);
+  assert.equal(restart.body.healthy, true, restart.text);
+  assert.equal(fs.existsSync(capStorageDir), true, "重启时必须重新准备 CAP_STORAGE_DIR");
+  const writeAfter = await (await fetch(toolUrl + "write")).json();
+  assert.equal(writeAfter.ok, true, JSON.stringify(writeAfter));
+  assert.equal(writeAfter.content, "ok");
+});
+
+test("storage 目录准备失败：拒绝启动并暴露明确错误，不留下半成品工具", async () => {
+  const blockedData = path.join(DATA_DIR, "tools", "blocked-app");
+  fs.mkdirSync(path.dirname(blockedData), { recursive: true });
+  fs.writeFileSync(blockedData, "occupied-by-file");
+  const miniServer = `import http from "node:http";
+const port = parseInt(process.argv[2] || "0", 10);
+http.createServer((req, res) => { res.writeHead(200, { "Content-Type": "application/json" }); res.end('{"ok":true}'); }).listen(port, "127.0.0.1");
+`;
+  const dep = await aiCall("deploy_tool", {
+    id: "blocked-app", type: "app", name: "目录冲突应用", capabilities: ["storage"],
+    files: [{ path: "server.mjs", content: miniServer }],
+  });
+  assert.notEqual(dep.status, 200, dep.text);
+  assert.ok(dep.text.includes("存储目录准备失败"), dep.text);
+  assert.equal(fs.readFileSync(blockedData, "utf8"), "occupied-by-file", "失败启动不得改动占位文件");
+  assert.equal(fs.existsSync(path.join(tmp, "tools", "blocked-app")), false, "启动失败应回滚工具目录");
 });
 
 test("管理员授权：声明≠授权、按 revision 绑定、授权后重启注入 browser scope、撤销/更新失效", async () => {
