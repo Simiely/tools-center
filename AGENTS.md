@@ -54,6 +54,7 @@ curl http://127.0.0.1:8080/api/tools
 curl -X POST http://127.0.0.1:8080/api/reload
 ```
 
+# 发版与线上验收清单(本地检查/推送构建/NAS部署/冒烟/回滚):docs/验收流程.md
 ## 详细规则(按需 @引用)
 
 - @rules/技术栈.md  @rules/常见坑.md

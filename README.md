@@ -39,6 +39,7 @@ docker compose up -d           # http://localhost:2626
 | 文档 | 给谁看 | 内容 |
 |---|---|---|
 | [`docs/接入使用说明.md`](docs/接入使用说明.md) | 以后接入的 AI / Agent / 开发者 | **先看这份**：MCP / REST 快速接入、令牌权限、11 个工具、部署与写安全、NAS 升级回滚 |
+| [`docs/验收流程.md`](docs/验收流程.md) | 开发者 / 部署者 | **发布与线上验收清单**：本地检查、推送与镜像构建、NAS 部署、线上冒烟、变更行为测试、回滚与收尾 |
 | [`docs/AI接口.md`](docs/AI接口.md) | 外部 AI / 部署者 | **AI 接口规范**:MCP/REST 端点、令牌、网络拓扑、static/app 约定与示例 |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | 开发者 | **当前架构主线**:主逻辑四条链路 + 支线辅助面 + 模块职责表 + 数据流 + API |
 | [`docs/架构梳理.md`](docs/架构梳理.md) | 开发者 | **主干框架 vs 附加模块**:简单清晰的模块划分、生命周期数据流、已识别简化点 |
