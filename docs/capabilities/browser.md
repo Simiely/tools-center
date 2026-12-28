@@ -41,12 +41,27 @@ headless Chromium（每页独立 browserContext，临时 profile）
 | `BROWSER_WORKER_URL` | 空 | worker 地址，如 `http://browser-worker:8201` |
 | `BROWSER_WORKER_TOKEN` | 空 | 平台 ↔ worker 的共享 Bearer 令牌；不会下发给工具进程 |
 | `BROWSER_ALLOWED_ORIGINS` | 空 | 工具可访问的 origin 白名单（逗号分隔）；平台内置截图只用平台自身 origin |
+| `BROWSER_ALLOW_PUBLIC_INTERNET` | `false` | 可选公网直访开关（文件字段 `allowPublicInternet`），开启后普通工具页面公网 http/https 免白名单、内网默认拒绝；平台内置截图不受影响 |
 | `BROWSER_TIMEOUT_MS` | `20000` | 单次 worker 调用超时 |
 | `BROWSER_MAX_SCREENSHOT_BYTES` | `5242880` | 单张截图大小上限 |
 | `BROWSER_MAX_CONTEXTS_PER_TOOL` | `2` | 单主体同时打开的页面数上限（直接按 URL 截图不占名额） |
 | `BROWSER_MAX_PAGE_TEXT_BYTES` | `262144` | 页面正文读取上限（超限截断） |
 
 未配置 worker 时 `get_capability_catalog` 中 `browser` 状态为 `disabled`/`unavailable`，平台其他功能不受影响。
+
+### `allowPublicInternet`（公网直访、内网审核）模式（v0.20.0）
+
+`data/browser-policy.json` 每次读取都实时生效（改文件即热生效，无需重启平台）。默认 `false` 时保持严格的 `allowedOrigins` 白名单模式。设为 `true` 后：
+
+- **筛选维度只有一层：目标 IP 是否公网**。公网 `http`/`https` 不要求命中 `allowedOrigins`；`localhost`/`*.localhost`、userinfo、非 http(s) 协议、字面私网/环回/链路本地/CGNAT/组播/保留 IP 一律拒绝，域名连接的真实目标 IP 也必须是公网（`allowedOrigins` 在此模式下不再放宽内网）。若需要精确放行特定内网站点，关闭 `allowPublicInternet` 回到默认白名单模式即可。
+- **域名解析与 DNS 重绑定防护**：broker/worker 只做第一层预检，真正连 IP 由 worker 内嵌的本地出站代理（`browser-worker/egress-proxy.mjs`，只监听 `127.0.0.1` 随机端口）负责：对每次主文档/重定向/子资源请求或 CONNECT 隧道调用 `lib/core/outbound-http.js` 的 `resolveOutbound` 做全量 DNS 答案校验（任一答案私网即拒），并用已验证的那个 IP 直接建 TCP 连接（固定 IP，不再二次解析域名）。
+- **按浏览器上下文隔离代理**：仅公网模式页面的 `browserContext` 传 `proxyServer` 和 `proxyBypassList: "<-loopback>"`；普通白名单页面与平台内置截图页面不挂代理、不受影响；公网代理未就绪时公网模式拒绝开页（fail-closed）。
+- **禁止绕过 HTTP 代理的通道**：Chromium 启动参数禁用 QUIC（`--disable-quic`）与 WebRTC 非代理 UDP（`--force-webrtc-ip-handling-policy=disable_non_proxied_udp`）。
+- **平台截图永不放宽**：`subject === "platform"`（`capture_platform_page` / `platformScreenshot`）强制 `allowPublicInternet: false`，只能访问平台自身 origin。
+
+### 官方模板：link-reader（公网链接深读）
+
+`templates/link-reader/` 提供开箱即用的 `app` 型只读工具（只申请 `browser:read`），暴露 `GET /read?url=...`，供外部 AI / DSH 通过 `service-hub` REST 读取公网网页正文。部署与 `service-hub` 配置见 [`templates/link-reader/README.md`](../../templates/link-reader/README.md)。
 
 ## 管理员授权（按 revision 绑定）
 

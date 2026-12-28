@@ -1,0 +1,13 @@
+{
+  "id": "link-reader",
+  "name": "链接深读",
+  "desc": "通过平台受控浏览器读取公开网页正文（公网直访、内网拒绝），供 DSH / service-hub 深读链接",
+  "group": "服务",
+  "icon": "🔗",
+  "runtime": "node",
+  "capabilities": ["browser:read"],
+  "entry": "server.mjs",
+  "port": 8150,
+  "health": "/health",
+  "_portNote": "模板默认端口 8150，部署到平台时由 deploy_tool 自动分配端口并同步 manifest.port，改端口前查 tools-center/docs/ports.md"
+}

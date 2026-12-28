@@ -5,9 +5,12 @@
 import http from "node:http";
 import fs from "node:fs";
 import os from "node:os";
+import net from "node:net";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import crypto from "node:crypto";
+import { isPrivateIp } from "../lib/core/outbound-http.js";
+import { startEgressProxy } from "./egress-proxy.mjs";
 
 const PORT = parseInt(process.env.PORT || "8201", 10);
 const WORKER_TOKEN = String(process.env.BROWSER_WORKER_TOKEN || "");
@@ -20,6 +23,7 @@ const CDP_TIMEOUT_MS = intEnv("BROWSER_CDP_TIMEOUT_MS", 20000);
 
 const PROFILE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "tc-browser-worker-"));
 let chromeProc = null;
+let egressProxy = null; // 本地受控公网出站代理句柄（主程序启动时拉起）
 let browserWs = null;
 let wsReady = null;
 let cdpId = 0;
@@ -68,14 +72,24 @@ function normalizeOrigins(raw) {
   return [...new Set(out)];
 }
 
-function assertAllowedUrl(raw, allowOrigins) {
+function assertAllowedUrl(raw, allowOrigins, allowPublicInternet = false) {
   let u;
   try { u = new URL(String(raw || "").trim()); }
   catch { throw Object.assign(new Error("URL 无效"), { status: 400, code: "invalid_url" }); }
   if (u.protocol !== "http:" && u.protocol !== "https:") {
     throw Object.assign(new Error("仅允许 http/https URL"), { status: 400, code: "invalid_url" });
   }
-  const host = u.hostname.toLowerCase();
+  const bareHost = u.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (allowPublicInternet) {
+    // 公网直访模式：不要求命中 origin 白名单，但字面内网/环回/保留地址、localhost、userinfo 一律拒绝；
+    // 域名解析后的真实连接 IP 由该页面独立 browserContext 挂载的本地出站代理强制校验并固定连接。
+    if (u.username || u.password || bareHost === "localhost" || bareHost.endsWith(".localhost") ||
+        (net.isIP(bareHost) && isPrivateIp(bareHost))) {
+      throw Object.assign(new Error("目标地址不允许（非公网地址）"), { status: 403, code: "origin_denied" });
+    }
+    return u;
+  }
+  const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, "");
   if (host === "169.254.169.254" || host === "metadata.google.internal" || host.startsWith("169.254.") || host.startsWith("fe80:")) {
     throw Object.assign(new Error("目标地址不允许"), { status: 403, code: "origin_denied" });
   }
@@ -96,6 +110,9 @@ function startChrome() {
     "--mute-audio",
     "--no-first-run",
     "--no-default-browser-check",
+    // 强制公网模式页面只能经 HTTP 代理出站：关闭绕过 HTTP 代理的 QUIC/UDP，以及 WebRTC 非代理 UDP
+    "--disable-quic",
+    "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
     "--remote-debugging-address=127.0.0.1",
     `--remote-debugging-port=${DEBUG_PORT}`,
     `--user-data-dir=${PROFILE_DIR}`,
@@ -189,22 +206,31 @@ async function waitReady(page, timeoutMs = 12000) {
   throw Object.assign(new Error("页面加载超时"), { status: 504, code: "page_timeout" });
 }
 
-async function assertFinalOrigin(page, allowOrigins) {
+async function assertFinalOrigin(page, allowOrigins, allowPublicInternet = false) {
   const href = await evalInPage(page, "location.href");
-  const u = assertAllowedUrl(href, allowOrigins);
+  const u = assertAllowedUrl(href, allowOrigins, allowPublicInternet);
   page.origin = u.origin;
   return { href, origin: u.origin };
 }
 
-async function createPage({ url, viewport, allowOrigins }) {
+async function createPage({ url, viewport, allowOrigins, allowPublicInternet = false }) {
   if (pages.size >= MAX_PAGES) throw Object.assign(new Error("浏览器页面数已达上限"), { status: 429, code: "too_many_pages" });
-  const targetUrl = assertAllowedUrl(url, allowOrigins);
+  const targetUrl = assertAllowedUrl(url, allowOrigins, allowPublicInternet);
+  if (allowPublicInternet && !egressProxy) {
+    throw Object.assign(new Error("公网出站代理未就绪"), { status: 503, code: "browser_unavailable" });
+  }
   let browserContextId = "";
   let targetId = "";
   let sessionId = "";
   const pageId = "p" + (++pageSeq);
   try {
-    const ctx = await cdp("Target.createBrowserContext", { disposeOnDetach: true });
+    // 公网模式按浏览器上下文挂代理：不影响平台内置截图与普通白名单页面；<-loopback> 移除隐式环回直连绕过
+    const ctxParams = { disposeOnDetach: true };
+    if (allowPublicInternet) {
+      ctxParams.proxyServer = egressProxy.url;
+      ctxParams.proxyBypassList = "<-loopback>";
+    }
+    const ctx = await cdp("Target.createBrowserContext", ctxParams);
     browserContextId = ctx.browserContextId;
     const target = await cdp("Target.createTarget", { url: "about:blank", browserContextId });
     targetId = target.targetId;
@@ -220,7 +246,7 @@ async function createPage({ url, viewport, allowOrigins }) {
     page.viewport = { width: w, height: h };
     await cdp("Page.navigate", { url: targetUrl.href }, sessionId);
     await waitReady(page);
-    const finalInfo = await assertFinalOrigin(page, allowOrigins);
+    const finalInfo = await assertFinalOrigin(page, allowOrigins, allowPublicInternet);
     page.url = finalInfo.href;
     const title = await evalInPage(page, "document.title || ''");
     return { page, title: String(title || ""), url: finalInfo.href, origin: finalInfo.origin };
@@ -265,8 +291,8 @@ function pageOrThrow(pageId) {
   return p;
 }
 
-async function interact(page, body, allowOrigins) {
-  await assertFinalOrigin(page, allowOrigins);
+async function interact(page, body, allowOrigins, allowPublicInternet = false) {
+  await assertFinalOrigin(page, allowOrigins, allowPublicInternet);
   const action = String(body.action || "");
   const selector = String(body.selector || "");
   if (["click", "fill"].includes(action) && !selector) throw Object.assign(new Error("缺少 selector"), { status: 400, code: "invalid_args" });
@@ -290,7 +316,7 @@ async function interact(page, body, allowOrigins) {
   }
   const ok = await evalInPage(page, expr);
   await sleep(120);
-  const finalInfo = await assertFinalOrigin(page, allowOrigins);
+  const finalInfo = await assertFinalOrigin(page, allowOrigins, allowPublicInternet);
   page.url = finalInfo.href;
   return { ok: !!ok, action, url: finalInfo.href, origin: finalInfo.origin };
 }
@@ -338,15 +364,16 @@ async function route(req, res) {
   catch (e) { return sendJson(res, e.status || 400, { ok: false, code: "invalid_json", error: e.message || "JSON 解析失败" }); }
 
   const allowOrigins = Array.isArray(body.allowOrigins) ? normalizeOrigins(body.allowOrigins) : defaultOrigins();
+  const allowPublicInternet = body.allowPublicInternet === true;
   const action = url.pathname.replace(/^\/+/, "");
   try {
     if (action === "open") {
-      const { page, title, url: finalUrl, origin } = await createPage({ url: body.url, viewport: body.viewport, allowOrigins });
+      const { page, title, url: finalUrl, origin } = await createPage({ url: body.url, viewport: body.viewport, allowOrigins, allowPublicInternet });
       return sendJson(res, 200, { ok: true, pageId: page.pageId, title, url: finalUrl, origin });
     }
     if (action === "screenshot") {
       if (body.url) {
-        const opened = await createPage({ url: body.url, viewport: body.viewport, allowOrigins });
+        const opened = await createPage({ url: body.url, viewport: body.viewport, allowOrigins, allowPublicInternet });
         try {
           const shot = await capture(opened.page, { fullPage: !!body.fullPage });
           return sendJson(res, 200, { ok: true, ...shot });
@@ -355,19 +382,19 @@ async function route(req, res) {
         }
       }
       const page = pageOrThrow(body.pageId);
-      await assertFinalOrigin(page, allowOrigins);
+      await assertFinalOrigin(page, allowOrigins, allowPublicInternet);
       const shot = await capture(page, { fullPage: !!body.fullPage });
       return sendJson(res, 200, { ok: true, ...shot });
     }
     if (action === "title") {
       const page = pageOrThrow(body.pageId);
-      const finalInfo = await assertFinalOrigin(page, allowOrigins);
+      const finalInfo = await assertFinalOrigin(page, allowOrigins, allowPublicInternet);
       const title = String(await evalInPage(page, "document.title || ''") || "");
       return sendJson(res, 200, { ok: true, title, url: finalInfo.href, origin: finalInfo.origin });
     }
     if (action === "text") {
       const page = pageOrThrow(body.pageId);
-      const finalInfo = await assertFinalOrigin(page, allowOrigins);
+      const finalInfo = await assertFinalOrigin(page, allowOrigins, allowPublicInternet);
       const raw = String(await evalInPage(page, "document.body ? document.body.innerText : ''") || "");
       const buf = Buffer.from(raw, "utf8");
       const truncated = buf.length > MAX_TEXT_BYTES;
@@ -379,7 +406,7 @@ async function route(req, res) {
     }
     if (action === "interact") {
       const page = pageOrThrow(body.pageId);
-      const r = await interact(page, body, allowOrigins);
+      const r = await interact(page, body, allowOrigins, allowPublicInternet);
       return sendJson(res, 200, { ok: true, ...r });
     }
     return sendJson(res, 404, { ok: false, code: "unknown_action", error: "未知动作: " + action });
@@ -390,6 +417,9 @@ async function route(req, res) {
 
 async function main() {
   if (!WORKER_TOKEN) throw new Error("BROWSER_WORKER_TOKEN 不能为空");
+  // 先起本地受控出站代理再启动 Chromium：公网模式页面按 context 绑定此代理，代理不可用则不开页面
+  egressProxy = await startEgressProxy();
+  log("egress proxy listening on", egressProxy.url);
   startChrome();
   const wsUrl = await discoverBrowserWs();
   await connectBrowser(wsUrl);
@@ -401,6 +431,7 @@ async function main() {
   server.listen(PORT, "0.0.0.0", () => log(`listening on :${PORT}, chrome=${CHROME_PATH}`));
   const shutdown = async () => {
     try { server.close(); } catch {}
+    try { if (egressProxy) await egressProxy.close(); } catch {}
     try { browserWs?.close(); } catch {}
     try { chromeProc?.kill("SIGTERM"); } catch {}
     await sleep(200);

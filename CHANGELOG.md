@@ -1,5 +1,20 @@
 # CHANGELOG.md
 
+## v0.20.0 (2026-12-28) · 公网直访策略（内网拒绝、外网不审）与出站防 SSRF 代理 + link-reader 模板
+
+### 新增
+- 浏览器策略新增可选开关 `allowPublicInternet`（env `BROWSER_ALLOW_PUBLIC_INTERNET` 或 `data/browser-policy.json` 字段，实时读取热生效，默认 `false` 保持原 `allowedOrigins` 白名单行为）：
+  - 开启后，普通工具浏览器页面访问公网 http/https **不再要求 origin 命中白名单**（1 层 IP 维度筛选：外网自动放行、内网需白名单显式审核而默认拒绝）。
+  - 字面私网/环回/链路本地/CGNAT/组播/保留/文档段/IPv6 映射/隧道地址、`localhost`/`*.localhost`、userinfo、非 http(s) 协议一律拒绝。
+  - 平台内置 `capture_platform_page`（`subject === "platform"`）**永不放宽**白名单，始终只能截平台自身 origin（broker 强制传 `allowPublicInternet: false`）。
+- 新增 `browser-worker/egress-proxy.mjs`：仅监听 `127.0.0.1` 随机端口的本地出站代理（HTTP + CONNECT + Upgrade），复用 `lib/core/outbound-http.js` 的 `resolveOutbound`（全量 DNS 答案校验 + 任一私网拒绝）与 `isPrivateIp`；TCP 建连**固定到已验证 IP**（覆盖 Agent 实例 `createConnection`），杜绝 DNS 重绑定 TOCTOU；浏览器跳转/子资源/XHR/WebSocket 全部经代理逐次校验，拦截内网与云元数据 `169.254.169.254`。
+- `browser-worker/server.mjs`：公网模式为每个页面 browserContext 单独设置 `proxyServer` 与 `proxyBypassList: "<-loopback>"`（移除 Chromium 回环隐式直连绕过），不挂代理的普通白名单页面与平台截图互不干扰；代理不可用时公网模式拒绝开页（fail-closed）；Chrome 启动加 `--disable-quic` 与 `--force-webrtc-ip-handling-policy=disable_non_proxied_udp` 防 UDP/QUIC 绕代理；主进程启动先起代理再启 Chrome，关闭时一并回收代理。
+- 镜像与 CI：`browser-worker/Dockerfile` 构建上下文改为仓库根，直接拷入 `lib/core/outbound-http.js` 复用同一实现（不复制代码）；`.github/workflows/docker-build.yml` 的 `build-browser-worker` 同步改 `context: .`。`scripts/check.mjs` 纳入 `templates/` 语法检查。
+- 新增官方模板工具 `templates/link-reader/`（`app` 型，仅声明 `browser:read`）：`GET /read?url=...` 通过受控浏览器读取公开网页正文，自带参数校验与 `isPrivateIp` 前置拒绝、并发排队上限、页面 `finally` 必关、`max`/`settle` 参数和错误码映射，供 DSH / `service-hub` REST 通用深读链接。
+
+### 测试与门禁
+- 新增 `tests/browser-egress-proxy.test.mjs`（私网字面/IPv6/变形 IPv4 拒绝且上游零命中；混合 DNS 拒绝；固定 IP 连接断言；CONNECT 隧道透传）、`tests/browser-public-policy.test.mjs`（热开关、内网拒绝、平台截图不放宽、回归原白名单）、`tests/link-reader.test.mjs`（参数与内网前置拒绝、成功读取与 `finally` close、错误码映射与失败也 close）。
+
 ## v0.19.1 (2026-12-27) · storage 数据目录启动前保证（根因修复）
 
 ### 根因与修复

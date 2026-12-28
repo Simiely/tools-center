@@ -93,7 +93,7 @@ jobs:
       - name: Build and push browser-worker
         uses: docker/build-push-action@v6
         with:
-          context: ./browser-worker
+          context: .
           file: ./browser-worker/Dockerfile
           push: true
           tags: ${{ steps.meta-worker.outputs.tags }}

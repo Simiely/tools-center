@@ -212,7 +212,7 @@ http.createServer((req, res) => {
 
 - **仅 app 型可声明能力**：`static`/`link` 声明任何 `capabilities` 都会被拒绝；旧声明 `"browser"` 不再接受，需拆成 `browser:read` 或 `browser:interact`。
 - **运行时令牌不落盘**：平台内存保存令牌 sha256，工具进程每次启动时动态下发 `CAP_TOKEN`；工具停止、代码 revision 变化、授权变更/撤销都会使旧令牌立即失效（运行中的工具会被重启以领取新 scope）。平台同时过滤子进程继承的环境变量（`*TOKEN*`/`*SECRET*`/`*PASSWORD*` 等与 `CAP_*`/`BROWSER_*`），避免工具拿到平台密钥或 worker 令牌。
-- **浏览器隔离**：浏览器能力由独立 sidecar worker（`browser-worker/`，headless Chromium）承载，不向工具暴露 CDP、任意 JS `eval`、`cmd`、`newtab`，也不向公网映射端口。平台要求目标 URL 命中 origin 白名单（`BROWSER_ALLOWED_ORIGINS` 或 `data/browser-policy.json`）；默认单主体最多同时打开 2 个页面、截图 ≤5MB、文本 ≤256KB。工具页面互相隔离归属，不能操作其他工具打开的页面。
+- **浏览器隔离**：浏览器能力由独立 sidecar worker（`browser-worker/`，headless Chromium）承载，不向工具暴露 CDP、任意 JS `eval`、`cmd`、`newtab`，也不向公网映射端口。默认平台要求目标 URL 命中 origin 白名单（`BROWSER_ALLOWED_ORIGINS` 或 `data/browser-policy.json`）；可选 `allowPublicInternet: true` 开启「公网直访、内网拒绝」模式（公网 http/https 免白名单，本地出站代理逐次做全量 DNS 校验并固定已验证 IP 建连防重绑定，平台内置截图 `capture_platform_page` 仍严格限平台自身 origin）；默认单主体最多同时打开 2 个页面、截图 ≤5MB、文本 ≤256KB。工具页面互相隔离归属，不能操作其他工具打开的页面。
 - **截图与审计**：截图写入 `data/captures/<subject>/`，经 `GET {BASE}/api/captures/<subject>/<file>.png` 读取；所有能力目录/数据读取/浏览器动作追加到 `data/audit/capabilities.jsonl`（不记录令牌明文、不记录 query 串）。
 - **平台内置截图**：`capture_platform_page` 使用 `subject=platform` 的只读通道（`browser:read`），只允许平台自身 origin（`PUBLIC_BASE_URL` 或 `127.0.0.1/localhost:<PORT>`），不受工具 origin 白名单影响。
 - **管理员授权 API**（需要管理员密码，通过 `X-Admin-Pass` 头或 body `pass`；AI 令牌不能自行授权）：
