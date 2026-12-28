@@ -37,7 +37,7 @@
 | `8133` | `trae-credits` | TRAE/WorkBuddy 积分仪表盘 | [MultiSwitch/trae-credits-tool](https://github.com/Simiely/MultiSwitch)（`trae-credits-tool` 子目录） | 在用（2026-09-11 自 8123 迁入，让位 wb-credits） |
 | `8134` | `family-calendar` | 家庭日历 | [item-expiry-reminder](https://github.com/Simiely/item-expiry-reminder) (`platform/` 子目录) | 已注销（2026-09-26 新增，2026-12-25 关闭并注销，端口已释放） |
 | `8135` | `weread-budget` | 微信读书购书工作台 | [weread-budget-extension](https://github.com/Simiely/weread-budget-extension)（`platform/` 子目录） | 当前未部署（2026-12-28 核对线上无此工具；端口保留） |
-| `8140` | `ha-hub` | 智能家居（Home Assistant 面板/REST/MCP） | 本地工作目录 `ha-hub`（尚未推送 GitHub） | 在用（2026-12-27 新增，已部署 NAS） |
+| `8140` | `ha-hub` | 智能家居（Home Assistant 面板/REST/MCP） | [ha-hub](https://github.com/Simiely/ha-hub)（私有仓库） | 在用（2026-12-27 新增，已部署 NAS；2026-12-28 源码推送 GitHub 并升级 v0.6.1） |
 | `8141` | `lattice-board` | Lattice 任务进度看板（本机开发声明端口） | [lattice-board](https://github.com/Simiely/lattice-board)（独立仓库） | 保留给 `lattice-board` 本机开发声明（仓库 `manifest.json` 默认端口；线上权威实例走 NAS 平台 8102，勿与平台实例同时写同一 KB） |
 | `8142` | `repo-gateway` | 私仓仓库网关（本机开发声明端口） | [repo-gateway](https://github.com/Simiely/repo-gateway)（独立仓库） | 保留给 `repo-gateway` 本机开发声明（仓库 `manifest.json` 默认端口；线上实例走 NAS 平台 8103） |
 | `8151` | `ntfy-admin` | ntfy 管家 | [ntfy-alert](https://github.com/Simiely/ntfy-alert)（`ntfy-admin/` 子目录） | 已关闭（2026-09-26 新增，2026-12-25 关闭，端口冷却中） |

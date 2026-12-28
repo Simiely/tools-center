@@ -65,7 +65,7 @@ docker compose up -d           # http://localhost:2626
 
 | 工具 | 类型 | 说明 |
 |---|---|---|
-| 智能家居 | app | `ha-hub`（本地工作目录 `ha-hub` 打包部署，尚未推送 GitHub）平台托管进程（端口 8140，`capabilities: ["storage"]`）；Home Assistant 房间级面板 + Agent REST/MCP（`/mcp`），主入口 `/tool/ha-hub/` |
+| 智能家居 | app | [ha-hub](https://github.com/Simiely/ha-hub)（私有仓库）平台托管进程（端口 8140，`capabilities: ["storage"]`）；Home Assistant 房间级面板 + Agent REST/MCP（`/mcp`），主入口 `/tool/ha-hub/` |
 | 链接深读 | app | `link-reader`（平台内置模板 `templates/link-reader/` 部署，端口 8101，`capabilities: ["browser:read"]`）；只读深读公网链接渲染正文，拒绝内网与本机地址，无 `/mcp` |
 | NAS 性能监控 | app | [nas-performance](https://github.com/Simiely/nas-performance) 独立仓库挂载，平台托管进程（端口 8100，Apple HIG 暗色仪表盘） |
 | 积分仪表盘 | app | [trae-credits-tool](https://github.com/Simiely/MultiSwitch)（`trae-credits-tool` 子目录）平台托管进程（端口 8133，声明 `ai.read` 数据源 `summary`） |
