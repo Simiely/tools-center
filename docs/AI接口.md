@@ -266,6 +266,7 @@ curl -s http://192.168.2.1:2626/mcp \
 
 - **legacy（`2025-06-18` / `2025-11-25`）**：沿用 `initialize`；`protocolVersion` 只回显服务端支持的版本（请求不支持时回落 `2025-11-25`，不会原样回显任意值）。后续请求可省略 `MCP-Protocol-Version` 头。
 - **modern（`2026-07-28`）**：请求头带 `MCP-Protocol-Version: 2026-07-28`，或在请求 `params._meta["io.modelcontextprotocol/protocolVersion"]` 声明版本；可调用 `server/discover` 获取 `resultType/supportedVersions/capabilities/_meta/instructions/ttlMs/cacheScope`。
+- **modern 兼容边界**：当前实现 `server/discover`、`_meta` 版本声明、`resultType` 与 `ttlMs`/`cacheScope`；**未强制校验** `Mcp-Method` / `Mcp-Name` 头与 body 一致性，缺失这些头的 modern 请求仍按可用处理（属已知部分兼容，待有真实 modern 客户端需求再补齐）。
 - 请求头或 `_meta` 携带不支持的版本：返回 JSON-RPC 错误 `-32022`（`data.supported` / `data.requested`）；请求头场景 HTTP 状态为 `400`。
 - `tools/list`、`tools/call`、`resources/*` 在 legacy 与 modern 下均可使用；没有版本头的旧客户端行为不变。modern 下这些结果附带 `resultType: "complete"`；列表带短 TTL（`resources/list` 30 秒），`tools/call` 与 `resources/read` 数据读取为 `ttlMs: 0`（不长期缓存）。
 
