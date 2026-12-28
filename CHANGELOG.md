@@ -1,5 +1,10 @@
 # CHANGELOG.md
 
+## v0.20.3 (2026-12-28) · 平台基础镜像补齐 Python3 / PyYAML / OpenSSH 客户端
+
+- 平台 `Dockerfile` 在 `unzip git` 基础上补装 `python3`、`python3-yaml`、`openssh-client`：`registry.js` 早已声明支持 `runtime: "python"`，lattice-board 的 `preflight_task`/`complete_task` 门禁依赖 Python3 + PyYAML 执行知识库 `preflight.py`；原镜像实测缺少 `python3` 导致门禁在容器内 fail-closed。`openssh-client` 原由 `git` 推荐依赖间接带入，现显式声明固定依赖。
+- 部署与回滚：按 `docs/验收流程.md` 走 CI 构建；NAS 升级前打 `ghcr.io/simiely/tools-center:rollback-20261228-v0.20.2` 回滚标签，仅对 `web` 服务 `--no-deps` 重建，不动其它 compose 服务与挂载卷。
+
 ## v0.20.2 (2026-12-28) · link-reader 目标策略拒绝改用 HTTP 400 避免触发重发令牌话术
 
 - origin_denied（内网/本机/保留 IP 目标被拒）统一返回 HTTP 400 + code: origin_denied；invalid_url/invalid_scheme 本已是 400。原因：调用方 service-hub 把 401/403 统一包装为「服务令牌无效请重发密令」，URL 策略拒绝不是令牌问题；400 原样透出拒绝原因且 GET 不自动重试。真正缺 `browser:read` 授权的 scope_denied 仍返回 403。

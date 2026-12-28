@@ -1,9 +1,9 @@
 FROM node:22-slim
 
-# zip 解压 + Git 导入支持
+# zip 解压 + Git 导入支持 + Python3/PyYAML（供 manifest.runtime=python 工具与看板 preflight 门禁使用）
 # 国内网络:apt 源换清华镜像,避免 deb.debian.org 拉取极慢(可选:注释掉即用官方源)
 RUN sed -i 's|deb.debian.org|mirrors.tuna.tsinghua.edu.cn|g; s|security.debian.org|mirrors.tuna.tsinghua.edu.cn|g' /etc/apt/sources.list.d/debian.sources /etc/apt/sources.list 2>/dev/null || true \
- && apt-get update && apt-get install -y unzip git && rm -rf /var/lib/apt/lists/*
+ && apt-get update && apt-get install -y unzip git python3 python3-yaml openssh-client && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 
