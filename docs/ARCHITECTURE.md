@@ -262,8 +262,8 @@ data/webdav.json       ← WebDAV 配置
 ## 8. 测试与质量
 
 ```bash
-npm test          # 单元测试(node --test,50 用例;串行防 Windows DLL 偶发)
-npm run check     # 全模块语法检查(39 文件,scripts/check.mjs 跨平台)
+npm test          # 单元/端到端测试(node --test,195 用例;串行防 Windows DLL 偶发)
+npm run check     # 全模块语法检查(78 文件,scripts/check.mjs 跨平台)
 ```
 
 CI（`.github/workflows/docker-build.yml`）：

@@ -4,7 +4,7 @@
 > 任何工具仓库在写 `manifest.json` / `tool.json` 的 `port` 字段前，**必须先查这张表**。
 > 改端口 = 改这张表 + 改对应仓库的声明文件，两处同步，缺一不可。
 
-最后更新：2026-12-26
+最后更新：2026-12-28
 
 ---
 
@@ -27,15 +27,19 @@
 | 端口 | 工具 id | 名称 | 仓库 | 状态 |
 |---|---|---|---|---|
 | `8100` | `nas-performance` | NAS 性能监控 | [nas-performance](https://github.com/Simiely/nas-performance) | 在用（2026-12-26 新增） |
-| `8123` | `wb-credits` | 积分仪表盘 | [workbuddy-credits-tool](https://github.com/Simiely/workbuddy-credits-tool) | 在用 |
-| `8129` | `wb-edge-daemon` | 积分工具浏览器守护进程 | 同上（`legacy/edge-daemon.mjs`，接入时占用） | 保留 |
-| `8130` | `clipboard` | 剪贴板 | [clipboard-tool](https://github.com/Simiely/clipboard-tool) | 在用 |
-| `8132` | `gh-release-center` | 软件下载中心 | [gh-release-center](https://github.com/Simiely/gh-release-center) | 在用（2026-08-29 从 8130 迁入） |
+| `8123` | `wb-credits` | 积分仪表盘（旧） | [workbuddy-credits-tool](https://github.com/Simiely/workbuddy-credits-tool) | 当前未部署（2026-12-28 核对线上 `/api/tools` 无此工具；端口保留） |
+| `8129` | `wb-edge-daemon` | 积分工具浏览器守护进程 | 同上（`legacy/edge-daemon.mjs`，接入时占用） | 保留（当前未随 `wb-credits` 部署；2026-12-28 核对线上无此工具） |
+| `8130` | `clipboard` | 剪贴板 | [clipboard-tool](https://github.com/Simiely/clipboard-tool) | 当前未部署（2026-12-28 核对线上无此工具；端口保留） |
+| `8132` | `gh-release-center` | 软件下载中心 | [gh-release-center](https://github.com/Simiely/gh-release-center) | 当前未部署（2026-12-28 核对线上无此工具；端口保留） |
 | `8133` | `trae-credits` | TRAE/WorkBuddy 积分仪表盘 | [MultiSwitch/trae-credits-tool](https://github.com/Simiely/MultiSwitch)（`trae-credits-tool` 子目录） | 在用（2026-09-11 自 8123 迁入，让位 wb-credits） |
 | `8134` | `family-calendar` | 家庭日历 | [item-expiry-reminder](https://github.com/Simiely/item-expiry-reminder) (`platform/` 子目录) | 已注销（2026-09-26 新增，2026-12-25 关闭并注销，端口已释放） |
-| `8135` | `weread-budget` | 微信读书购书工作台 | [weread-budget-extension](https://github.com/Simiely/weread-budget-extension)（`platform/` 子目录） | 在用（2026-09-30 新增） |
+| `8135` | `weread-budget` | 微信读书购书工作台 | [weread-budget-extension](https://github.com/Simiely/weread-budget-extension)（`platform/` 子目录） | 当前未部署（2026-12-28 核对线上无此工具；端口保留） |
+| `8140` | `ha-hub` | 智能家居（Home Assistant 面板/REST/MCP） | 本地工作目录 `ha-hub`（尚未推送 GitHub） | 在用（2026-12-27 新增，已部署 NAS） |
 | `8151` | `ntfy-admin` | ntfy 管家 | [ntfy-alert](https://github.com/Simiely/ntfy-alert)（`ntfy-admin/` 子目录） | 已关闭（2026-09-26 新增，2026-12-25 关闭，端口冷却中） |
-| `8136 – 8189` | — | **待分配** | — | 空闲 |
+| `8136 – 8139` | — | **待分配** | — | 空闲 |
+| `8141 – 8189` | — | **待分配** | — | 空闲（其余端口） |
+
+> **static 型工具不占端口**：当前线上 `daily-spark`（微光 · 每日一句）、`minimal-clock`（极简时钟）均为 `static`，由平台直接托管 `site/`，不在此表登记端口。
 
 ### 测试端口（同一台机器上跑测试时占用，非工具端口）
 
@@ -71,7 +75,7 @@
 
 ## 四、新工具接入流程
 
-1. 查本表第二节，挑一个 `8136 – 8189` 范围内的空闲端口
+1. 查本表第二节，从 `8136 – 8189` 范围内挑一个未登记的空闲端口（注意避开已分配的 `8140`）
 2. 在**本表第二节新增一行**（端口 + 工具 id + 名称 + 仓库链接）
 3. 在工具仓库写 `manifest.json` / `tool.json`，`port` 填同一个值
 4. 工具仓库 README 加「平台版」说明段（见 [仓库内端口标记规范](./仓库内端口标记规范.md)）

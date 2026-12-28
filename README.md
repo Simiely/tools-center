@@ -17,7 +17,7 @@
 - **三种添加方式**:网页表单 / zip 上传(自动解压+炸弹防护) / Git 仓库导入;添加防重复提交
 - **数据安全**:内置本地备份 + WebDAV 云同步;管理员密码可选(空 = 无密码;**设置后所有管理/备份/日志/控制接口统一校验**,前端密码仅内存缓存不落盘)
 - **首页拖拽排序**:分组/卡片随意拖(组间排序、组内排序、跨组拖=改分组),FLIP 平滑动画 + 卡片跟手,顺序自动保存到 `data/ui-order.json`,刷新保持
-- **轻量到底**:Node 零依赖内核、单容器、低资源占用;本机/Docker/NAS 三模式
+- **轻量到底**:Node 零依赖内核、核心单容器（可选 `browser-worker` 受控浏览器 sidecar）、低资源占用;本机/Docker/NAS 三模式
 
 ## 快速开始
 
@@ -44,7 +44,7 @@ docker compose up -d           # http://localhost:2626
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | 开发者 | **当前架构主线**:主逻辑四条链路 + 支线辅助面 + 模块职责表 + 数据流 + API |
 | [`docs/架构梳理.md`](docs/架构梳理.md) | 开发者 | **主干框架 vs 附加模块**:简单清晰的模块划分、生命周期数据流、已识别简化点 |
 | [`docs/security.md`](docs/security.md) | 部署者/开发者 | **安全边界**:信任模型、扫描范围、root 取舍、隔离方向 |
-| [`docs/使用指南.md`](docs/使用指南.md) | 用户 | **接入你的小工具**(app/link、在线添加、字段速查) |
+| [`docs/使用指南.md`](docs/使用指南.md) | 用户 | **接入你的小工具**(app/static/link、在线添加、字段速查) |
 | [`docs/deploy-nas.md`](docs/deploy-nas.md) | 部署者 | **部署指南**(群晖/iStoreOS/Windows/Docker) + 故障排查 |
 | [`docker-compose.nas.example.yml`](docker-compose.nas.example.yml) | 部署者 | **NAS 完整部署配置模板**(隐私路径 `/path/to/xxxx` 占位,复制替换即用) |
 | [`docs/sdk.md`](docs/sdk.md) | 工具作者 | **工具 SDK**（capCatalog/capReadData/capBrowser/capStorageDir 与运行时 broker） |
@@ -60,26 +60,25 @@ docker compose up -d           # http://localhost:2626
 
 ## 接入的工具
 
-> **独立性原则**:各工具保持独立仓库、独立部署,tools-center 只做统一入口(挂载代码 / link 跳转)。
+> **独立性原则**:各工具保持独立仓库/目录、独立部署,tools-center 只做统一入口(挂载代码 / static 托管 / link 跳转)。
+> **当前线上工具**（2026-12-28 通过 `GET /api/tools` 核对，共 5 个，全部 `health=ok`）：
 
-| 工具 | 接入方式 | 说明 |
+| 工具 | 类型 | 说明 |
 |---|---|---|
+| 智能家居 | app | `ha-hub`（本地工作目录 `ha-hub` 打包部署，尚未推送 GitHub）平台托管进程（端口 8140，`capabilities: ["storage"]`）；Home Assistant 房间级面板 + Agent REST/MCP，主入口 `/tool/ha-hub/` |
 | NAS 性能监控 | app | [nas-performance](https://github.com/Simiely/nas-performance) 独立仓库挂载，平台托管进程（端口 8100，Apple HIG 暗色仪表盘） |
-| 积分仪表盘 | app | [workbuddy-credits-tool](https://github.com/Simiely/workbuddy-credits-tool) 独立仓库挂载,平台托管进程 |
-| 微信读书购书工作台 | app | **`weread-budget-extension`(私藏仓库)** 的 `platform/` 子目录挂载,平台托管进程(端口 8135) |
-| 家庭日历 | app | **`item-expiry-reminder`(私藏仓库)** 的 `platform/` 子目录挂载,平台托管进程(端口 8134) —— **已注销**(2026-12-25，注册表与工具目录已移除) |
-| 家庭告警推送 | link | **`ntfy-alert`(私藏仓库·已归档)** —— 自建 ntfy 推送（1 发送端 + 6 接收端，点对点 + 广播，账号级 ACL 隔离），以 link 卡片接入，仓库只读 —— **已关闭**(2026-12-25) |
-| NAS 现有服务(Jellyfin 等) | link | 一张卡片接入 |
+| 积分仪表盘 | app | [trae-credits-tool](https://github.com/Simiely/MultiSwitch)（`trae-credits-tool` 子目录）平台托管进程（端口 8133，声明 `ai.read` 数据源 `summary`） |
+| 微光 · 每日一句 | static | `daily-spark`，平台 `static` 托管（零进程零端口；页面由 AI 接口 `deploy_tool(type=static)` 部署，无独立仓库） |
+| 极简时钟 | static | `minimal-clock`，平台 `static` 托管（零进程零端口；同上，无独立仓库） |
 
-> **📌 与本平台的关联(双向标注)**:积分仪表盘([workbuddy-credits-tool](https://github.com/Simiely/workbuddy-credits-tool))是本平台的**完整接入示例**(app 型,`tool.json` 声明,端口 8123,`/api/status` 健康检查):
-> - 工具侧文档已标注平台:**`docs/tools-center部署.md`**(接入规范/目录结构/tool.json 字段对照/数据目录/升级)与 **`docs/发布规范.md`**(发包 = 平台版 zip + exe 版)
-> - 工具维护三个形态,数据经 WebDAV 互通:**平台版**(本平台托管)/ **exe 版**(Windows 单文件,采集 cookie)/ **源码版**(Edge 采集);cookie 凭证由桌面端采集后「云同步上传」,平台版「下载」即用
-> - 接入步骤示例见 [`docs/使用指南.md`](docs/使用指南.md) 目录结构节与文末"已接入示例"
+> **历史记录**（当前不在线上注册表，端口/注销信息见 [`docs/ports.md`](docs/ports.md)）：家庭日历 `family-calendar` 已注销（2026-12-25）；家庭告警推送 `ntfy-admin` 已关闭（2026-12-25）；`wb-credits`、`clipboard`、`gh-release-center`、`weread-budget` 等当前线上无此工具，端口暂保留不释放。
+>
+> **📌 接入参考**：`workbuddy-credits-tool`（旧 `wb-credits`，端口 8123）保留了完整的工具侧接入文档：`docs/tools-center部署.md`（接入规范/目录结构/字段对照/数据目录/升级）与 `docs/发布规范.md`（发包 = 平台版 zip + exe 版），可作为历史接入示例参考；**当前线上积分仪表盘是 `trae-credits`（端口 8133）**，不是 `wb-credits`。
 
 ## 测试
 
 ```bash
-npm test          # 单元/端到端测试(node:test,零依赖,193 用例)
+npm test          # 单元/端到端测试(node:test,零依赖,195 用例)
 npm run check     # 全模块语法检查
 ```
 
