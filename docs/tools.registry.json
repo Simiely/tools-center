@@ -1,0 +1,16 @@
+{
+  "version": "0.20.3",
+  "updatedAt": "2026-12-28",
+  "source": "http://192.168.2.1:2626/api/tools（2026-12-28 实测）",
+  "note": "平台线上工具清单的唯一事实源（仓库内快照）。新增/下线工具时与 README、docs/接入使用说明.md、docs/ports.md 同步更新；线上核对用 node scripts/check-consistency.mjs --live <url>。",
+  "retired": ["minimal-clock"],
+  "tools": [
+    { "id": "daily-spark", "name": "微光 · 每日一句", "type": "static", "port": null, "group": "生活", "owner": "human", "capabilities": [], "mcp": false },
+    { "id": "ha-hub", "name": "智能家居", "type": "app", "port": 8140, "group": "家居", "owner": "human", "capabilities": ["storage"], "mcp": true },
+    { "id": "lattice-board", "name": "任务进度看板", "type": "app", "port": 8102, "group": "工具", "owner": "ai", "capabilities": ["storage"], "mcp": true },
+    { "id": "link-reader", "name": "链接深读", "type": "app", "port": 8101, "group": "服务", "owner": "human", "capabilities": ["browser:read"], "mcp": false, "readme": false },
+    { "id": "nas-performance", "name": "NAS 性能监控", "type": "app", "port": 8100, "group": "监控", "owner": "human", "capabilities": [], "mcp": false },
+    { "id": "repo-gateway", "name": "私仓仓库网关", "type": "app", "port": 8103, "group": "工具", "owner": "ai", "capabilities": ["storage"], "mcp": true },
+    { "id": "trae-credits", "name": "积分仪表盘", "type": "app", "port": 8133, "group": "工具", "owner": "human", "capabilities": [], "mcp": false }
+  ]
+}

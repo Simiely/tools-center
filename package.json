@@ -8,6 +8,8 @@
     "start": "node server.mjs",
     "dev": "node server.mjs 8080",
     "check": "node scripts/check.mjs",
+    "check:docs": "node scripts/check-consistency.mjs",
+    "check:mcp": "node scripts/check-mcp.mjs",
     "test": "node --test --test-concurrency=1 \"tests/*.test.mjs\""
   }
 }

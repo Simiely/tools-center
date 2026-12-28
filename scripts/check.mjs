@@ -36,4 +36,8 @@ for (const f of files) {
   }
 }
 console.log(failed ? `✕ ${failed}/${files.length} 文件语法错误` : `✓ 语法检查通过(${files.length} 文件)`);
-process.exit(failed ? 1 : 0);
+if (failed) process.exit(1);
+
+// 文档一致性离线校验（不联网；线上核对用 node scripts/check-consistency.mjs --live <url>）
+const consistency = spawnSync(process.execPath, [path.join(ROOT, "scripts", "check-consistency.mjs")], { stdio: "inherit" });
+process.exit(consistency.status || 0);

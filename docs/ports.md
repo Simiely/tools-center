@@ -27,6 +27,7 @@
 | 端口 | 工具 id | 名称 | 仓库 | 状态 |
 |---|---|---|---|---|
 | `8100` | `nas-performance` | NAS 性能监控 | [nas-performance](https://github.com/Simiely/nas-performance) | 在用（2026-12-26 新增） |
+| `8101` | `link-reader` | 链接深读（平台内置模板） | [templates/link-reader](https://github.com/Simiely/tools-center/tree/main/templates/link-reader) | 在用（2026-12-28 核对线上 `/api/tools`；`capabilities: ["browser:read"]`，无 `/mcp`） |
 | `8123` | `wb-credits` | 积分仪表盘（旧） | [workbuddy-credits-tool](https://github.com/Simiely/workbuddy-credits-tool) | 当前未部署（2026-12-28 核对线上 `/api/tools` 无此工具；端口保留） |
 | `8102` | `lattice-board` | Lattice 任务进度看板（平台动态分配端口） | [lattice-board](https://github.com/Simiely/lattice-board)（独立仓库） | 在用（2026-12-28 通过平台 MCP `deploy_tool` 部署于 NAS，MCP：`http://192.168.2.1:2626/tool/lattice-board/mcp`） |
 | `8103` | `repo-gateway` | 私仓仓库网关（平台动态分配端口） | [repo-gateway](https://github.com/Simiely/repo-gateway)（独立仓库） | 在用（2026-12-28 通过平台 MCP `deploy_tool` 部署于 NAS，MCP：`http://192.168.2.1:2626/tool/repo-gateway/mcp`） |
@@ -43,7 +44,7 @@
 | `8136 – 8139` | — | **待分配** | — | 空闲 |
 | `8143 – 8189` | — | **待分配** | — | 空闲（其余端口；8140–8142 已分别分配给 ha-hub / lattice-board / repo-gateway） |
 
-> **static 型工具不占端口**：当前线上 `daily-spark`（微光 · 每日一句）、`minimal-clock`（极简时钟）均为 `static`，由平台直接托管 `site/`，不在此表登记端口。
+> **static 型工具不占端口**：当前线上 `daily-spark`（微光 · 每日一句）为 `static`，由平台直接托管 `site/`，不在此表登记端口（历史 `minimal-clock` 已不在线上，见 README 历史记录）。
 
 ### 测试端口（同一台机器上跑测试时占用，非工具端口）
 

@@ -2,7 +2,7 @@
 
 把你写的各种轻量小工具(积分仪表盘、购书工作台、脚本服务…)以 **"放目录 + 写 `manifest.json`"** 的方式统一挂载到一个入口,统一托管进程,常驻在你的 NAS 上。
 
-> **当前状态:v0.20.2**——在统一能力运行时与受控浏览器之上，新增可选 `allowPublicInternet` 公网直访策略（1 层 IP 筛选：公网 http/https 免白名单直访，内网/本机/保留地址拒绝），由 browser-worker 内嵌本地出站代理做全量 DNS 校验与固定 IP 建连（防 DNS 重绑定与子资源内网探测），平台内置截图仍严格限制在平台自身 origin；附官方链接深读模板 `templates/link-reader/`（只读 `browser:read`，供 DSH/`service-hub` 通用深读公网链接）。原有 `storage` 启动前目录保证、`browser:read`/`browser:interact` 按 `toolId + revision` 授权、`CAP_TOKEN` 动态签发与 origin 白名单（`allowPublicInternet=false` 默认）保持不变。详见 [`CHANGELOG.md`](CHANGELOG.md)、[`docs/AI接口.md`](docs/AI接口.md)、[`docs/capabilities/browser.md`](docs/capabilities/browser.md)、[`docs/security.md`](docs/security.md) 与 [`docs/架构梳理.md`](docs/架构梳理.md)。
+> **当前状态:v0.20.3**——在 v0.20.2 基础上补充基础镜像依赖（Python3 / PyYAML / OpenSSH 客户端），并记录 NAS 上线验证与 `lattice-board` / `repo-gateway` 端口登记（8102 / 8103）。v0.20.2 在统一能力运行时与受控浏览器之上，新增可选 `allowPublicInternet` 公网直访策略（1 层 IP 筛选：公网 http/https 免白名单直访，内网/本机/保留地址拒绝），由 browser-worker 内嵌本地出站代理做全量 DNS 校验与固定 IP 建连（防 DNS 重绑定与子资源内网探测），平台内置截图仍严格限制在平台自身 origin；附官方链接深读模板 `templates/link-reader/`（只读 `browser:read`，供 DSH/`service-hub` 通用深读公网链接）。原有 `storage` 启动前目录保证、`browser:read`/`browser:interact` 按 `toolId + revision` 授权、`CAP_TOKEN` 动态签发与 origin 白名单（`allowPublicInternet=false` 默认）保持不变。详见 [`CHANGELOG.md`](CHANGELOG.md)、[`docs/AI接口.md`](docs/AI接口.md)、[`docs/capabilities/browser.md`](docs/capabilities/browser.md)、[`docs/security.md`](docs/security.md) 与 [`docs/架构梳理.md`](docs/架构梳理.md)。
 
 ## 核心特性
 
@@ -61,17 +61,19 @@ docker compose up -d           # http://localhost:2626
 ## 接入的工具
 
 > **独立性原则**:各工具保持独立仓库/目录、独立部署,tools-center 只做统一入口(挂载代码 / static 托管 / link 跳转)。
-> **当前线上工具**（2026-12-28 通过 `GET /api/tools` 核对，共 5 个，全部 `health=ok`）：
+> **当前线上工具**（2026-12-28 通过 `GET /api/tools` 核对，共 7 个，全部 `health=ok`；机器可读清单见 [`docs/tools.registry.json`](docs/tools.registry.json)）：
 
 | 工具 | 类型 | 说明 |
 |---|---|---|
-| 智能家居 | app | `ha-hub`（本地工作目录 `ha-hub` 打包部署，尚未推送 GitHub）平台托管进程（端口 8140，`capabilities: ["storage"]`）；Home Assistant 房间级面板 + Agent REST/MCP，主入口 `/tool/ha-hub/` |
+| 智能家居 | app | `ha-hub`（本地工作目录 `ha-hub` 打包部署，尚未推送 GitHub）平台托管进程（端口 8140，`capabilities: ["storage"]`）；Home Assistant 房间级面板 + Agent REST/MCP（`/mcp`），主入口 `/tool/ha-hub/` |
+| 链接深读 | app | `link-reader`（平台内置模板 `templates/link-reader/` 部署，端口 8101，`capabilities: ["browser:read"]`）；只读深读公网链接渲染正文，拒绝内网与本机地址，无 `/mcp` |
 | NAS 性能监控 | app | [nas-performance](https://github.com/Simiely/nas-performance) 独立仓库挂载，平台托管进程（端口 8100，Apple HIG 暗色仪表盘） |
 | 积分仪表盘 | app | [trae-credits-tool](https://github.com/Simiely/MultiSwitch)（`trae-credits-tool` 子目录）平台托管进程（端口 8133，声明 `ai.read` 数据源 `summary`） |
+| 任务进度看板 | app | [lattice-board](https://github.com/Simiely/lattice-board) 独立仓库（owner=ai），平台托管进程（端口 8102，`capabilities: ["storage"]`，MCP `/tool/lattice-board/mcp`） |
+| 私仓仓库网关 | app | [repo-gateway](https://github.com/Simiely/repo-gateway) 独立仓库（owner=ai），平台托管进程（端口 8103，`capabilities: ["storage"]`，MCP `/tool/repo-gateway/mcp`；GitHub 私仓只读/受控提交） |
 | 微光 · 每日一句 | static | `daily-spark`，平台 `static` 托管（零进程零端口；页面由 AI 接口 `deploy_tool(type=static)` 部署，无独立仓库） |
-| 极简时钟 | static | `minimal-clock`，平台 `static` 托管（零进程零端口；同上，无独立仓库） |
 
-> **历史记录**（当前不在线上注册表，端口/注销信息见 [`docs/ports.md`](docs/ports.md)）：家庭日历 `family-calendar` 已注销（2026-12-25）；家庭告警推送 `ntfy-admin` 已关闭（2026-12-25）；`wb-credits`、`clipboard`、`gh-release-center`、`weread-budget` 等当前线上无此工具，端口暂保留不释放。
+> **历史记录**（当前不在线上注册表，端口/注销信息见 [`docs/ports.md`](docs/ports.md)）：极简时钟 `minimal-clock` 当前线上无此工具（2026-12-28 核对）；家庭日历 `family-calendar` 已注销（2026-12-25）；家庭告警推送 `ntfy-admin` 已关闭（2026-12-25）；`wb-credits`、`clipboard`、`gh-release-center`、`weread-budget` 等当前线上无此工具，端口暂保留不释放。
 >
 > **📌 接入参考**：`workbuddy-credits-tool`（旧 `wb-credits`，端口 8123）保留了完整的工具侧接入文档：`docs/tools-center部署.md`（接入规范/目录结构/字段对照/数据目录/升级）与 `docs/发布规范.md`（发包 = 平台版 zip + exe 版），可作为历史接入示例参考；**当前线上积分仪表盘是 `trae-credits`（端口 8133）**，不是 `wb-credits`。
 
