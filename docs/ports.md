@@ -35,10 +35,11 @@
 | `8134` | `family-calendar` | 家庭日历 | [item-expiry-reminder](https://github.com/Simiely/item-expiry-reminder) (`platform/` 子目录) | 已注销（2026-09-26 新增，2026-12-25 关闭并注销，端口已释放） |
 | `8135` | `weread-budget` | 微信读书购书工作台 | [weread-budget-extension](https://github.com/Simiely/weread-budget-extension)（`platform/` 子目录） | 当前未部署（2026-12-28 核对线上无此工具；端口保留） |
 | `8140` | `ha-hub` | 智能家居（Home Assistant 面板/REST/MCP） | 本地工作目录 `ha-hub`（尚未推送 GitHub） | 在用（2026-12-27 新增，已部署 NAS） |
+| `8141` | `lattice-board` | Lattice 任务进度看板（多 Agent 认领与等待点决策） | [lattice-board](https://github.com/Simiely/lattice-board)（独立仓库） | 在用（2026-12-28 登记；本机正式直跑实例使用 8141） |
 | `8142` | `repo-gateway` | 私仓仓库网关（本机 Git + GCM 的私仓 MCP） | [repo-gateway](https://github.com/Simiely/repo-gateway)（独立仓库） | 在用（2026-12-28 新增，本地 Windows 验证；已推送 GitHub） |
 | `8151` | `ntfy-admin` | ntfy 管家 | [ntfy-alert](https://github.com/Simiely/ntfy-alert)（`ntfy-admin/` 子目录） | 已关闭（2026-09-26 新增，2026-12-25 关闭，端口冷却中） |
 | `8136 – 8139` | — | **待分配** | — | 空闲 |
-| `8141、8143 – 8189` | — | **待分配** | — | 空闲（其余端口；8142 已分配给 repo-gateway） |
+| `8143 – 8189` | — | **待分配** | — | 空闲（其余端口；8140–8142 已分别分配给 ha-hub / lattice-board / repo-gateway） |
 
 > **static 型工具不占端口**：当前线上 `daily-spark`（微光 · 每日一句）、`minimal-clock`（极简时钟）均为 `static`，由平台直接托管 `site/`，不在此表登记端口。
 
@@ -76,7 +77,7 @@
 
 ## 四、新工具接入流程
 
-1. 查本表第二节，从 `8136 – 8189` 范围内挑一个未登记的空闲端口（注意避开已分配的 `8140`）
+1. 查本表第二节，从 `8136 – 8189` 范围内挑一个未登记的空闲端口（注意避开已分配的 `8140`–`8142`）
 2. 在**本表第二节新增一行**（端口 + 工具 id + 名称 + 仓库链接）
 3. 在工具仓库写 `manifest.json` / `tool.json`，`port` 填同一个值
 4. 工具仓库 README 加「平台版」说明段（见 [仓库内端口标记规范](./仓库内端口标记规范.md)）
