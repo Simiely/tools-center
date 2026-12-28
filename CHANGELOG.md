@@ -5,6 +5,13 @@
 - 平台 `Dockerfile` 在 `unzip git` 基础上补装 `python3`、`python3-yaml`、`openssh-client`：`registry.js` 早已声明支持 `runtime: "python"`，lattice-board 的 `preflight_task`/`complete_task` 门禁依赖 Python3 + PyYAML 执行知识库 `preflight.py`；原镜像实测缺少 `python3` 导致门禁在容器内 fail-closed。`openssh-client` 原由 `git` 推荐依赖间接带入，现显式声明固定依赖。
 - 部署与回滚：按 `docs/验收流程.md` 走 CI 构建；NAS 升级前打 `ghcr.io/simiely/tools-center:rollback-20261228-v0.20.2` 回滚标签，仅对 `web` 服务 `--no-deps` 重建，不动其它 compose 服务与挂载卷。
 
+### 线上验收（NAS 2026-12-28 v0.20.3 实测）
+
+- **平台升级**：CI run `52309883117` 完成后，NAS 拉取新镜像 digest `sha256:c44c6188…`，仅 `docker compose --env-file /dev/null up -d --no-deps web` 重建主容器；升级后 `/api/version` = `0.20.3`，容器 healthy，`PyYAML=6.0`、`git version 2.39.5`、`python3` 就绪；`net-collector`、`browser-worker`、`homeassistant`、`wechat` 等其它容器零重启。回滚 tag `ghcr.io/simiely/tools-center:rollback-20261228-v0.20.2` 已在 NAS 本地固化，compose 原文件已备份。
+- **deploy_tool 托管 LBC / RG**：平台 MCP `deploy_tool` 成功创建 `lattice-board`（v0.5.1，分配内部端口 `8102`）与 `repo-gateway`（分配内部端口 `8103`），反代地址分别为 `http://192.168.2.1:2626/tool/lattice-board/` 与 `http://192.168.2.1:2626/tool/repo-gateway/`。原 KB（含 `.3` 操作规范）、6 个真实任务与 6 个真实等待点、原密令表完整迁移至持久卷；6 个真实等待点 SHA-256 与迁移前基线完全一致。
+- **实机 E2E 24/24 通过**：外部客户端视角经平台反代验证静态资源与 `__BASE__`、MCP initialize/tools/list（17 工具）、`get_guide` 实时读到 `2026-12-28.3` 与新平台权威入口、真实任务 preflight 通过、命名认领 → decision 5 扩展字段写入 → open_wait → 看板 HTTP resolve 同源回答 → `await_wait` 立即唤醒 `answered` → `complete_task` 真 Python 门禁 PASS；恶意 Origin 403、平台 Origin 200；RG 用专用 SSH Deploy Key 成功读取私仓 `Simiely/knowledge-base`（`38a2b24`），非白名单仓库被拒 `FORBIDDEN`，直写 `main` 被拒 `BRANCH_FORBIDDEN`。测试临时任务与测试等待点已自动清理。
+- **浏览器实机截图**：2560×1440 任务居中弹窗（1560×1280、2 栏、无横向溢出）与 390×844 移动端弹窗/首页（无横向溢出）均通过，0 JS 异常、0 失败请求。
+
 ## v0.20.2 (2026-12-28) · link-reader 目标策略拒绝改用 HTTP 400 避免触发重发令牌话术
 
 - origin_denied（内网/本机/保留 IP 目标被拒）统一返回 HTTP 400 + code: origin_denied；invalid_url/invalid_scheme 本已是 400。原因：调用方 service-hub 把 401/403 统一包装为「服务令牌无效请重发密令」，URL 策略拒绝不是令牌问题；400 原样透出拒绝原因且 GET 不自动重试。真正缺 `browser:read` 授权的 scope_denied 仍返回 403。
