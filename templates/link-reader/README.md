@@ -8,14 +8,14 @@
 2. 用管理员 AI 接口或平台 MCP `deploy_tool` 部署：
    - `id: "link-reader"`、`type: "app"`、`name: "链接深读"`、`capabilities: ["browser:read"]`
    - `files`：本目录的 `server.mjs`（部署到 `/app/tools/link-reader/server.mjs` 后，相对导入 `../../lib/core/outbound-http.js` 正好指向 `/app/lib/core/outbound-http.js`）
-3. `deploy_tool` 返回后拿到该工具的 `revision`，由管理员在 `lib/capabilities/grants.js` 执行 `grantScope("link-reader", "browser:read", revision, { by: "admin" })`（或走管理员 `POST /api/admin/capability-grants`），再通过 `restart_tool` 重启 `link-reader`，让子进程拿到含 `browser:read` 的 `CAP_TOKEN`。
+3. `deploy_tool` 返回后拿到该工具的 `revision`，由管理员在 `lib/capabilities/grants.js`（容器内路径 `/app/lib/capabilities/grants.js`，不在 `lib/core/` 下）执行 `grantScope("link-reader", "browser:read", revision, { by: "admin" })`（或走管理员 `POST /api/admin/capability-grants`），再通过 `restart_tool` 重启 `link-reader`，让子进程拿到含 `browser:read` 的 `CAP_TOKEN`。
 
 ## HTTP 接口（供 service-hub REST 调用）
 
 - `GET /health` → `{ "ok": true }`
 - `GET /read?url=<http(s) URL>&max=<默认8000，上限20000>&settle=<毫秒0..3000，默认600>` →
   - 成功 `200`：`{ ok, title, url, requestedUrl, origin, text, chars, truncated, fetchedAt }`
-  - 失败：`400 invalid_url` / `403 origin_denied|scope_denied` / `429 busy|too_many_pages` / `503 browser_unavailable` / `504 timeout` / `502 read_failed`，均带 `{ ok:false, code, error }`
+  - 失败：`400 invalid_url` / `400 origin_denied`（v0.20.2 起内网/本机/保留地址策略拒绝，避免 `service-hub` 把 403 误判成令牌失效）/ `403 scope_denied`（未授权 `browser:read`）/ `429 busy|too_many_pages` / `503 browser_unavailable` / `504 timeout` / `502 read_failed`，均带 `{ ok:false, code, error }`
 
 `service-hub` 的 `config.json` 示例（放在用户凭据目录 `service-hub/link-reader/config.json`，权限 0600，工作区 `.service-hub/link-reader` 软链自动可见）：
 

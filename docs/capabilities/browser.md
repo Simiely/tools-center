@@ -65,7 +65,7 @@ headless Chromium（每页独立 browserContext，临时 profile）
 
 ### 官方模板：link-reader（公网链接深读）
 
-`templates/link-reader/` 提供开箱即用的 `app` 型只读工具（只申请 `browser:read`），暴露 `GET /read?url=...`，供外部 AI / DSH 通过 `service-hub` REST 读取公网网页正文。部署与 `service-hub` 配置见 [`templates/link-reader/README.md`](../../templates/link-reader/README.md)。
+`templates/link-reader/` 提供开箱即用的 `app` 型只读工具（只申请 `browser:read`），暴露 `GET /read?url=...`，供外部 AI / DSH 通过 `service-hub` REST 读取公网网页正文。v0.20.2 起目标策略拒绝返回 HTTP `400`（`code: origin_denied`），避免 `service-hub` 把 401/403 统一包装成「请重发密令」；真正缺 `browser:read` 授权的 `scope_denied` 仍为 403。部署、授权路径（`/app/lib/capabilities/grants.js`）与 `service-hub` 配置见 [`templates/link-reader/README.md`](../../templates/link-reader/README.md)。
 
 ## 管理员授权（按 revision 绑定）
 

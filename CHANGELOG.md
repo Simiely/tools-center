@@ -2,7 +2,18 @@
 
 ## v0.20.2 (2026-12-28) · link-reader 目标策略拒绝改用 HTTP 400 避免触发重发令牌话术
 
-- origin_denied（内网/本机/保留 IP 目标被拒）统一返回 HTTP 400 + code: origin_denied；invalid_url/invalid_scheme 本已是 400。原因：调用方 service-hub 把 401/403 统一包装为「服务令牌无效请重发密令」，URL 策略拒绝不是令牌问题；400 原样透出拒绝原因且 GET 不自动重试。真正缺 rowser:read 授权的 scope_denied 仍返回 403。
+- origin_denied（内网/本机/保留 IP 目标被拒）统一返回 HTTP 400 + code: origin_denied；invalid_url/invalid_scheme 本已是 400。原因：调用方 service-hub 把 401/403 统一包装为「服务令牌无效请重发密令」，URL 策略拒绝不是令牌问题；400 原样透出拒绝原因且 GET 不自动重试。真正缺 `browser:read` 授权的 scope_denied 仍返回 403。
+
+### 线上验收（NAS 2026-12-28 实测通过）
+
+- **版本与 CI**：`v0.20.2` commit `5f120c892110f2b66eea7f1d706bef0ceae24328` 推 GitHub `main`；`Build and Push Docker Image` run `52214855068` success（`repo-check` 仍因历史缺失 `tools/update-repo-kit.ps1` 未过，按既有规则记录、未改 `kit.lock.json`）。NAS `web` 以 `docker compose --env-file /dev/null up -d web` 升级至 `0.20.2` healthy，`/api/version` 返回 `{"ok":true,"version":"0.20.2","name":"tools-center"}`，镜像 revision 为 `5f120c89…`。
+- **browser-worker fake-IP DNS 重建**：以 `--dns 223.5.5.5 --dns 119.29.29.29`（与原 compose `web` 一致）原地平滑重建 `tools-center-browser-worker`（保留原网络/别名/内存/`PORT`/`CHROME_PATH`/令牌环境变量，先 stop+rename 保底，新容器 healthy 后删旧），healthy 后 `resolveOutbound("https://example.com/")` 固定解析到真实公网 IP `104.20.23.154`（不再拿 `198.18.x.x` fake-IP）。仓库两份 compose 的 `browser-worker.dns` 已同步固化。
+- **link-reader 部署与授权**：线上 `revision` 为 `sha256:be576d911a81ce7ea97d6b4c6837a1bdb8895fd610521feec17f7247c4a82cd0`，通过容器内 `/app/lib/capabilities/grants.js` 的 `grantScope("link-reader","browser:read",rev,...)` 授权后 `restart_tool`，`running`/`healthy`；`web` 容器重建后授权持久有效（`data/capability-grants.json`）。
+- **公网放行 / 内网拒绝实测矩阵**：
+  - `service-hub` REST 读 `https://example.com`：HTTP 200、`ok:true`，返回真实正文；
+  - `service-hub` REST 读 `http://192.168.2.1:2626/api/version`：HTTP **400** `code:"origin_denied"`（干净返回拒绝原因，**不再**出现 service-hub 的「重发密令」提示）；未授 `browser:read` 的 `scope_denied` 仍返回 **403**；
+  - 平台自身截图 `capture_platform_page`（参数 schema 仅 `{url, fullPage}`）对 `http://192.168.2.1:2626/` 返回成功：PNG `129361` 字节、`1440x900`、标题「软件工具集」，URL `http://192.168.2.1:2626/api/captures/platform/1798426999730-d43a8f11.png`。
+- **回滚点**：平台镜像 tag `ghcr.io/simiely/tools-center:rollback-20261228-v0.19.1`（旧 ID `sha256:79dac19d…`）、worker 镜像 tag `ghcr.io/simiely/tools-center-browser-worker:rollback-20261228-ac07154`（旧 ID `sha256:2ed07691…`）；策略文件备份 `data/browser-policy.json.bak-pre-0.20.0-20261228-105611`；`web` 镜像版本回退可用 `v0.20.1`/`v0.19.1` tag。
 
 ## v0.20.1 (2026-12-28) · 补齐 browser-worker 公共 DNS 配置与 link-reader 错误码映射
 
