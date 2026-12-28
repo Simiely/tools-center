@@ -73,6 +73,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function mapError(e) {
   const code = String(e && e.code || "");
   const msg = String(e && e.message || e || "读取失败");
+  if (code === "invalid_url") return { status: 400, code, error: msg };
   if (code === "scope_denied") return { status: 403, code, error: "link-reader 未获得 browser:read 授权（需管理员按当前 revision 授权后重启工具）" };
   if (code === "origin_denied") return { status: 403, code, error: msg || "目标地址被浏览器安全策略拒绝" };
   if (code === "browser_disabled" || code === "browser_unavailable" || (e && e.status === 503)) return { status: 503, code: code || "browser_unavailable", error: msg };

@@ -59,6 +59,10 @@ headless Chromium（每页独立 browserContext，临时 profile）
 - **禁止绕过 HTTP 代理的通道**：Chromium 启动参数禁用 QUIC（`--disable-quic`）与 WebRTC 非代理 UDP（`--force-webrtc-ip-handling-policy=disable_non_proxied_udp`）。
 - **平台截图永不放宽**：`subject === "platform"`（`capture_platform_page` / `platformScreenshot`）强制 `allowPublicInternet: false`，只能访问平台自身 origin。
 
+### 部署注意：路由器 fake-IP DNS（v0.20.1 实测）
+
+若家庭路由器（iStoreOS / OpenWrt + OpenClash 等）开启 fake-IP 模式，宿主 DNS 会返回 `198.18.0.0/15` 假 IP，而路由器通常只透明代理 LAN 子网、不接管 Docker 网桥（`172.22.x.x`）到假 IP 的连接。`docker-compose.yml` 已为 `web` 和 `browser-worker` 都配置 `dns: [223.5.5.5, 119.29.29.29]` 让容器解析到真实公网 IP。**手动 `docker run` 重建 `browser-worker` 时必须同样带上 `--dns 223.5.5.5 --dns 119.29.29.29`**，否则代理会把解析到的假 IP 当保留地址拒绝（`403`）。
+
 ### 官方模板：link-reader（公网链接深读）
 
 `templates/link-reader/` 提供开箱即用的 `app` 型只读工具（只申请 `browser:read`），暴露 `GET /read?url=...`，供外部 AI / DSH 通过 `service-hub` REST 读取公网网页正文。部署与 `service-hub` 配置见 [`templates/link-reader/README.md`](../../templates/link-reader/README.md)。

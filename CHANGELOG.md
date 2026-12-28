@@ -1,5 +1,12 @@
 # CHANGELOG.md
 
+## v0.20.1 (2026-12-28) · 补齐 browser-worker 公共 DNS 配置与 link-reader 错误码映射
+
+### 实测根因修复（NAS iStoreOS/OpenClash fake-ip 环境实测）
+- **根因**：NAS 路由器开启 Clash/OpenClash fake-IP 模式后，宿主的 DNS 返回 `198.18.x.x` 假 IP，且路由器只透明拦截 LAN 子网流量、不拦截 Docker 网桥（`172.22.0.x`）发往假 IP 的数据包。compose `web` 服务早已因同一问题配置了 `dns: [223.5.5.5, 119.29.29.29]`，但 `browser-worker` 手动部署时未带 `--dns`，容器内上游 DNS 落回 `127.0.0.1`（fake-IP），导致出站代理 `resolveOutbound` 把 `198.18.0.0/15` 假 IP 判为保留地址拒绝（`403`）。
+- **修复**：在 `docker-compose.yml` 与 `docker-compose.nas.example.yml` 的 `browser-worker` 服务补齐 `dns: [223.5.5.5, 119.29.29.29]`（与 `web` 一致）；NAS 上 `browser-worker` 已按相同参数重建并验证解析真实公网 IP、公网深读恢复。文档补充说明手动 `docker run` 重建 worker 也必须带 `--dns`。
+- `link-reader` 的 `mapError` 将浏览器侧 `invalid_url` 明确映射为 HTTP `400`（不再落到默认 502）。
+
 ## v0.20.0 (2026-12-28) · 公网直访策略（内网拒绝、外网不审）与出站防 SSRF 代理 + link-reader 模板
 
 ### 新增

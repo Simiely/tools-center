@@ -2,7 +2,7 @@
 
 把你写的各种轻量小工具(积分仪表盘、购书工作台、脚本服务…)以 **"放目录 + 写 `manifest.json`"** 的方式统一挂载到一个入口,统一托管进程,常驻在你的 NAS 上。
 
-> **当前状态:v0.20.0**——在统一能力运行时与受控浏览器之上，新增可选 `allowPublicInternet` 公网直访策略（1 层 IP 筛选：公网 http/https 免白名单直访，内网/本机/保留地址拒绝），由 browser-worker 内嵌本地出站代理做全量 DNS 校验与固定 IP 建连（防 DNS 重绑定与子资源内网探测），平台内置截图仍严格限制在平台自身 origin；附官方链接深读模板 `templates/link-reader/`（只读 `browser:read`，供 DSH/`service-hub` 通用深读公网链接）。原有 `storage` 启动前目录保证、`browser:read`/`browser:interact` 按 `toolId + revision` 授权、`CAP_TOKEN` 动态签发与 origin 白名单（`allowPublicInternet=false` 默认）保持不变。详见 [`CHANGELOG.md`](CHANGELOG.md)、[`docs/AI接口.md`](docs/AI接口.md)、[`docs/capabilities/browser.md`](docs/capabilities/browser.md)、[`docs/security.md`](docs/security.md) 与 [`docs/架构梳理.md`](docs/架构梳理.md)。
+> **当前状态:v0.20.1**——在统一能力运行时与受控浏览器之上，新增可选 `allowPublicInternet` 公网直访策略（1 层 IP 筛选：公网 http/https 免白名单直访，内网/本机/保留地址拒绝），由 browser-worker 内嵌本地出站代理做全量 DNS 校验与固定 IP 建连（防 DNS 重绑定与子资源内网探测），平台内置截图仍严格限制在平台自身 origin；附官方链接深读模板 `templates/link-reader/`（只读 `browser:read`，供 DSH/`service-hub` 通用深读公网链接）。原有 `storage` 启动前目录保证、`browser:read`/`browser:interact` 按 `toolId + revision` 授权、`CAP_TOKEN` 动态签发与 origin 白名单（`allowPublicInternet=false` 默认）保持不变。详见 [`CHANGELOG.md`](CHANGELOG.md)、[`docs/AI接口.md`](docs/AI接口.md)、[`docs/capabilities/browser.md`](docs/capabilities/browser.md)、[`docs/security.md`](docs/security.md) 与 [`docs/架构梳理.md`](docs/架构梳理.md)。
 
 ## 核心特性
 
@@ -10,7 +10,7 @@
 - **声明式接入**:工具只写 `manifest.json` 声明需求(运行时/能力/入口),平台负责装配环境
 - **三种工具类型**:`app`(托管进程)/ `link`(跳转)/ **`static`**(静态站点,零进程零端口,SPA 回退/ETag/Range/防路径穿越)
 - **AI 接口(MCP + REST)**:`POST /mcp`(Streamable HTTP,DeepSeek Harness 等远程 MCP 客户端可直连)+ `/api/ai/*`;内置生成 256 位长密令(`tc_ai_…`,只显示一次,SHA-256 存哈希,可多把轮换/吊销,scope=author/read/write,默认 author),外部 AI 可自建/更新自己的工具、查日志；删除与人工工具管理需 write 管理员令牌;网页「功能 → AI 接口」管理令牌与 `PUBLIC_BASE_URL`
-- **统一能力运行时(v0.20.0)**:app 工具默认只读 `catalog:read`/`tool-data:read`（统一能力目录 + 其他工具 `ai.read` 数据桥）；`storage` 声明即注入专属目录并在启动前由平台创建校验（`0700`）；受控浏览器分 `browser:read`/`browser:interact` 两档，管理员按 `toolId + revision` 授权，独立 headless Chromium sidecar + 默认 origin 白名单（可选 `allowPublicInternet` 公网直访 + 本地出站代理防 SSRF）+ 截图/审计，旧 CDP 链路不暴露给工具
+- **统一能力运行时(v0.20.1)**:app 工具默认只读 `catalog:read`/`tool-data:read`（统一能力目录 + 其他工具 `ai.read` 数据桥）；`storage` 声明即注入专属目录并在启动前由平台创建校验（`0700`）；受控浏览器分 `browser:read`/`browser:interact` 两档，管理员按 `toolId + revision` 授权，独立 headless Chromium sidecar + 默认 origin 白名单（可选 `allowPublicInternet` 公网直访 + 本地出站代理防 SSRF）+ 截图/审计，旧 CDP 链路不暴露给工具
 - **进程托管**:崩溃自动拉起(退避 1s→30s)/ 健康检查 / 日志聚合(滚动+内存缓冲)
 - **生命周期控制**:卡片上一键 ⏸ 暂停(不再自动拉起)/ ▶ 恢复 / ↻ 重启;点击卡片直接打开工具
 - **内置存储管理**:顶栏「存储」— 磁盘残留(幽灵目录/无效配置/解除托管)分类可视,勾选批量清理,一键恢复托管
