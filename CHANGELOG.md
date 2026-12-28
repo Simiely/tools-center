@@ -1,5 +1,9 @@
 # CHANGELOG.md
 
+## v0.20.2 (2026-12-28) · link-reader 目标策略拒绝改用 HTTP 400 避免触发重发令牌话术
+
+- origin_denied（内网/本机/保留 IP 目标被拒）统一返回 HTTP 400 + code: origin_denied；invalid_url/invalid_scheme 本已是 400。原因：调用方 service-hub 把 401/403 统一包装为「服务令牌无效请重发密令」，URL 策略拒绝不是令牌问题；400 原样透出拒绝原因且 GET 不自动重试。真正缺 rowser:read 授权的 scope_denied 仍返回 403。
+
 ## v0.20.1 (2026-12-28) · 补齐 browser-worker 公共 DNS 配置与 link-reader 错误码映射
 
 ### 实测根因修复（NAS iStoreOS/OpenClash fake-ip 环境实测）

@@ -75,7 +75,7 @@ test("link-reader 失败路径也 close 页面，并映射 scope_denied/origin_d
 
     nextErr = Object.assign(new Error("目标 origin 不在白名单"), { code: "origin_denied", status: 403 });
     r = await fetch(s.base + "/read?settle=0&url=https://example.com");
-    assert.equal(r.status, 403);
+    assert.equal(r.status, 400);
     assert.equal((await r.json()).code, "origin_denied");
 
     nextErr = Object.assign(new Error("browser_timeout"), { code: "browser_timeout" });

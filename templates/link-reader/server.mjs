@@ -37,8 +37,8 @@ function validateTarget(raw) {
   if (u.protocol !== "http:" && u.protocol !== "https:") return { error: "仅支持 http/https 链接", status: 400, code: "invalid_scheme" };
   if (u.username || u.password) return { error: "不支持带账号密码的 URL", status: 400, code: "invalid_url" };
   const bare = u.hostname.toLowerCase().replace(/^\[|\]$/g, "");
-  if (bare === "localhost" || bare.endsWith(".localhost")) return { error: "禁止访问本机地址", status: 403, code: "origin_denied" };
-  if (net.isIP(bare) && isPrivateIp(bare)) return { error: "禁止直接访问内网/保留 IP 字面地址", status: 403, code: "origin_denied" };
+  if (bare === "localhost" || bare.endsWith(".localhost")) return { error: "禁止访问本机地址", status: 400, code: "origin_denied" };
+  if (net.isIP(bare) && isPrivateIp(bare)) return { error: "禁止直接访问内网/保留 IP 字面地址", status: 400, code: "origin_denied" };
   return { url: u.href };
 }
 
@@ -75,7 +75,8 @@ function mapError(e) {
   const msg = String(e && e.message || e || "读取失败");
   if (code === "invalid_url") return { status: 400, code, error: msg };
   if (code === "scope_denied") return { status: 403, code, error: "link-reader 未获得 browser:read 授权（需管理员按当前 revision 授权后重启工具）" };
-  if (code === "origin_denied") return { status: 403, code, error: msg || "目标地址被浏览器安全策略拒绝" };
+  // URL 目标策略拒绝用 400（非 403）：调用方 service-hub 会把 401/403 包装成「重发令牌」，400 能原样透出 origin_denied 原因且不自动重试
+  if (code === "origin_denied") return { status: 400, code, error: msg || "目标地址被浏览器安全策略拒绝" };
   if (code === "browser_disabled" || code === "browser_unavailable" || (e && e.status === 503)) return { status: 503, code: code || "browser_unavailable", error: msg };
   if (code === "too_many_pages" || (e && e.status === 429)) return { status: 429, code: "too_many_pages", error: "浏览器页面数已达上限，请稍后再试" };
   if (code === "browser_timeout" || (e && (e.name === "TimeoutError" || e.name === "AbortError")) || /超时|timeout/i.test(msg)) {
