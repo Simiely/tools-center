@@ -1,481 +1,527 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<link rel="icon" type="image/png" href="favicon.png">
-<title>软件工具集</title>
-<style>
-:root{
-  /* 中性色(深色基底,按 DESIGN.md) */
-  --bg:#141419; --surface:#1d1d26; --card:#24242f; --card-hover:#2a2a38;
-  --text:#e8e8f0; --text2:#9a9ab0; --text3:#6c6c85;
-  --line:#2e2e3d; --line2:#3a3a4d;
-  /* 主色:粉 #ff9292 系(色阶递进,hover/active 一律走色阶,禁止滤镜变体) */
-  --brand:#ff9292; --brand-h:#ff7a7a; --brand-a:#e67878; --brand-b:#cc7575; --brand-d:#995858;
-  --brand-dim:#ff92921a; --on-brand:#2d1414; --pink2:#ffb3b3;
-  /* 辅助色:互补青 / 蜜桃 / 粉紫 / 蓝紫 / 紫 */
-  --cyan:#92ffff; --peach:#ffc892; --ppink:#ff92c8; --bpink:#b0a0ff; --purple:#a78bfa;
-  /* 语义色 */
-  --ok:#6dd58c; --warn:#ffc892; --bad:#ff6b6b; --amber:#ffc892; --coral:#ff8a5c;
-  --r2:6px; --r3:10px; --r4:16px;
-}
-*{box-sizing:border-box;margin:0;padding:0}
-html{font-size:16px;background:var(--bg)}
-body{background:transparent;color:var(--text);font-family:"SF Pro Display","Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;min-height:100vh;-webkit-font-smoothing:antialiased}
-/* 背景光斑层(DESIGN.md 2.2):磨砂玻璃的前提——三色 = 主粉/互补青/紫,透明度宁弱勿强 */
-body::before{
-  content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
-  background:
-    radial-gradient(640px 420px at 12% -6%, rgba(255,146,146,.16), transparent 70%),
-    radial-gradient(760px 520px at 90% 110%, rgba(146,255,255,.11), transparent 70%),
-    radial-gradient(540px 400px at 62% 128%, rgba(167,139,250,.10), transparent 70%);
-}
-
-.header{position:sticky;top:0;z-index:50;background:rgba(20,20,25,.55);border-bottom:1px solid rgba(255,255,255,.08);backdrop-filter:blur(16px) saturate(140%);-webkit-backdrop-filter:blur(16px) saturate(140%);box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
-.header-inner{max-width:1200px;margin:0 auto;padding:12px 20px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.logo{display:flex;align-items:center;gap:10px;flex-shrink:0}
-.logo-icon{width:36px;height:36px;border-radius:var(--r2);background:linear-gradient(135deg,var(--brand),var(--brand-h));display:grid;place-items:center;color:var(--on-brand);font-weight:800;font-size:16px;flex-shrink:0}
-.logo-text{font-size:17px;font-weight:600;letter-spacing:-.3px;white-space:nowrap}
-.logo-text span{color:var(--text3);font-weight:400;margin-left:4px;font-size:12px}
-.hdr-acts{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.hdr-stat{font-size:11px;color:var(--text2);border-right:1px solid var(--line);padding-right:8px;display:none}
-@media(min-width:600px){.hdr-stat{display:block}}
-/* v0.13.1 窄屏适配:顶栏允许换行,隐藏次要元素,避免中文被挤竖排 */
-@media(max-width:500px){
-  .header-inner{padding:10px 12px;gap:8px}
-  .logo-text{font-size:15px}
-  .logo-text span{display:none} /* "加载中/工具数"次要信息 */
-  #capStatus{display:none}   /* 能力指示器(可从能力弹层查看) */
-}
-@media(max-width:380px){
-  .logo-text{font-size:14px}
-  .hdr-acts .btn.sm{font-size:11px;padding:5px 8px}
-}
-.cap-pill{font-size:11px;padding:4px 8px;border-radius:12px;border:1px solid var(--line);color:var(--text2);cursor:pointer;background:var(--surface);transition:.15s}
-.cap-pill:hover{border-color:var(--line2);background:var(--card)}
-.cap-pill.all-ok{color:var(--ok);border-color:var(--ok)33;background:var(--ok)10}
-.cap-pill.has-err{color:var(--bad);border-color:var(--bad)55;background:var(--bad)10;animation:cap-warn 2s ease-in-out infinite}
-@keyframes cap-warn{0%,100%{opacity:.7}50%{opacity:1}}
-
-.tabs{position:sticky;top:56px;z-index:40;background:rgba(20,20,25,.45);border-bottom:1px solid rgba(255,255,255,.07);backdrop-filter:blur(14px) saturate(140%);-webkit-backdrop-filter:blur(14px) saturate(140%)}
-.tabs-inner{max-width:1200px;margin:0 auto;padding:0 20px;display:flex;gap:0;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
-.tabs-inner::-webkit-scrollbar{display:none}
-.tab{padding:10px 16px;font-size:12px;color:var(--text2);background:none;border:none;border-bottom:2px solid transparent;cursor:pointer;white-space:nowrap;font-family:inherit;transition:.15s;flex-shrink:0}
-.tab:hover{color:var(--text)}
-.tab.on{color:var(--brand);border-bottom-color:var(--brand)}
-
-.main{max-width:1200px;margin:0 auto;padding:16px 8px 60px}
-.foot{position:fixed;left:0;right:0;bottom:6px;text-align:center;font-size:10.5px;color:var(--text3);opacity:.55;pointer-events:none;user-select:none;z-index:50}
-@media(min-width:500px){.main{padding:20px}}
-.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
-@media(min-width:500px){.grid{gap:10px}}
-@media(min-width:768px){.grid{grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:16px}}
-
-.card{background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.09);border-radius:var(--r3);padding:10px 6px 8px;cursor:pointer;display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;transition:.18s;position:relative;overflow:hidden;box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
-.card:hover{background:rgba(255,255,255,.07);border-color:rgba(255,146,146,.75);transform:translateY(-2px)}
-.card:active{transform:translateY(0)}
-.card-icon{width:36px;height:36px;border-radius:10px;background:var(--surface);display:grid;place-items:center;font-size:20px;flex-shrink:0;overflow:hidden}
-.card-icon .icon-img{width:28px;height:28px;object-fit:contain;border-radius:6px}
-.card-tag{font-size:9px;padding:1px 6px;border-radius:6px;position:absolute;top:6px;right:6px}
-.card-tag.hosted{background:var(--brand-dim);color:var(--brand)}
-.card-tag.static{background:var(--cyan)14;color:var(--cyan)}
-.card-tag.link{background:var(--ok)14;color:var(--ok)}
-.card-name{font-size:11px;font-weight:600;line-height:1.3;word-break:break-word}
-.card-desc{display:none}
-.card-foot{display:flex;align-items:center;gap:4px;font-size:9px;color:var(--text3);margin-top:auto}
-.card-dot{width:5px;height:5px;border-radius:50%;flex-shrink:0}
-.card-dot.ok{background:var(--ok)} .card-dot.warn{background:var(--warn)} .card-dot.bad{background:var(--bad)}
-.del-btn{position:absolute;bottom:4px;right:4px;font-size:12px;color:var(--text3);background:none;border:none;cursor:pointer;padding:2px 4px;border-radius:var(--r2);opacity:.7;transition:.15s}
-.card:hover .del-btn,.del-btn:focus-visible{opacity:1}
-.del-btn:hover{color:var(--bad);background:var(--bad)14}
-/* 详情按钮(卡片左下 ⓘ,与删除按钮对称;点击弹详情而非打开) */
-.info-btn{position:absolute;bottom:4px;left:4px;font-size:12px;color:var(--text3);background:none;border:none;cursor:pointer;padding:2px 4px;border-radius:var(--r2);opacity:.7;transition:.15s;line-height:1}
-.card:hover .info-btn,.info-btn:focus-visible{opacity:1}
-.info-btn:hover{color:var(--brand);background:var(--brand-dim)}
-/* 卡片左上角操作组:暂停/恢复 + 重启(点击不打开工具) */
-.card-ctl{position:absolute;top:4px;left:4px;display:flex;gap:2px;opacity:.7;transition:.15s}
-.card:hover .card-ctl{opacity:1}
-.ctl-btn{font-size:10px;color:var(--text3);background:var(--surface);border:1px solid var(--line);border-radius:5px;cursor:pointer;padding:1px 4px;line-height:1.4;transition:.15s}
-.ctl-btn:hover{border-color:var(--line2);color:var(--text)}
-.ctl-btn[data-act="pause"]:hover{color:var(--warn);border-color:var(--warn)66}
-.ctl-btn[data-act="restart"]:hover{color:var(--brand);border-color:var(--brand)66}
-/* 能力徽标(卡片右下) */
-.caps{display:flex;gap:3px;flex-wrap:wrap;justify-content:center}
-.cap-chip{font-size:8.5px;padding:1px 5px;border-radius:5px;border:1px solid var(--line2);color:var(--text2);letter-spacing:.3px}
-.cap-chip.browser{color:#60a5fa;border-color:#60a5fa44;background:#60a5fa10}
-.cap-chip.storage{color:#c084fc;border-color:#c084fc44;background:#c084fc10}
-.chip-preview{font-size:11px;background:var(--bg);border:1px solid var(--line);border-radius:var(--r2);padding:8px 10px;word-break:break-all;font-family:ui-monospace,Consolas,monospace;user-select:all}
-/* 工具详情弹层 */
-.detail-head{display:flex;align-items:center;gap:12px;margin-bottom:14px}
-.detail-icon{width:52px;height:52px;border-radius:14px;background:var(--bg);border:1px solid var(--line);display:grid;place-items:center;font-size:26px;flex-shrink:0;overflow:hidden}
-.detail-icon .detail-img{width:40px;height:40px;object-fit:contain;border-radius:10px}
-.detail-title{flex:1;min-width:0}
-.detail-title h2{font-size:16px;font-weight:600;word-break:break-word}
-.detail-title .d-sub{font-size:11px;color:var(--text2);margin-top:3px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-.detail-title .d-sub .dot-row{display:flex;align-items:center;gap:5px}
-.det-row{display:flex;gap:8px;font-size:12px;padding:7px 0;border-bottom:1px solid var(--line)}
-.det-row:last-child{border-bottom:none}
-.det-row .k{color:var(--text3);width:70px;flex-shrink:0}
-.det-row .v{color:var(--text);word-break:break-all;flex:1}
-.det-acts{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
-.log-box{background:var(--bg);border:1px solid var(--line);border-radius:var(--r2);padding:10px;font-family:ui-monospace,Consolas,monospace;font-size:11px;color:var(--text2);white-space:pre-wrap;word-break:break-all;max-height:260px;overflow:auto;line-height:1.5;margin-top:4px}
-.log-empty{color:var(--text3);font-style:italic}
-.cap-line{margin-top:10px}
-.cap-line .caps{justify-content:flex-start;gap:6px}
-.cap-line .cap-chip{font-size:10px;padding:3px 8px}
-
-@media(min-width:500px){
-  .card{padding:18px 14px 14px;gap:10px;border-radius:var(--r4)}
-  .card-icon{width:48px;height:48px;border-radius:12px;font-size:24px}
-  .card-tag{font-size:10px;padding:2px 7px;top:10px;right:10px}
-  .card-name{font-size:13px}
-  .card-desc{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:10px;color:var(--text2);line-height:1.4}
-  .card-foot{font-size:10px;gap:6px}
-  .card-dot{width:6px;height:6px}
-  .del-btn{bottom:8px;right:10px;padding:3px 6px;font-size:14px}
-  .info-btn{bottom:8px;left:10px;padding:3px 6px;font-size:14px}
-  .card-ctl{top:8px;left:10px;gap:4px}
-  .ctl-btn{font-size:12px;padding:2px 6px}
-}
-
-.sec{margin-bottom:28px}
-.sec-title{font-size:10px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;padding-left:2px}
-.sec-title .count{font-weight:400;color:var(--text3)}
-@media(min-width:500px){.sec{margin-bottom:32px}.sec-title{font-size:11px;margin-bottom:10px}}
-
-.empty{text-align:center;padding:80px 20px;color:var(--text3)}
-.empty-icon{font-size:48px;margin-bottom:12px;opacity:.4}
-.empty p{font-size:13px;color:var(--text2);margin-top:6px}
-
-.mask{position:fixed;inset:0;background:rgba(8,8,12,.5);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);display:none;align-items:center;justify-content:center;z-index:100;padding:20px}
-.mask.show{display:flex}
-.modal{background:rgba(29,29,38,.82);border:1px solid rgba(255,255,255,.14);border-radius:var(--r4);width:100%;max-width:500px;max-height:90vh;overflow:auto;padding:22px;backdrop-filter:blur(20px) saturate(140%);-webkit-backdrop-filter:blur(20px) saturate(140%);box-shadow:inset 0 1px 0 rgba(255,255,255,.12), 0 18px 50px rgba(0,0,0,.5)}
-.modal h2{font-size:15px;font-weight:600;margin-bottom:16px}
-.frow{margin-bottom:12px}
-.frow label{display:block;font-size:11px;color:var(--text2);margin-bottom:4px;font-weight:500}
-.finput{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:var(--r2);color:var(--text);padding:9px 12px;font-size:13px;font-family:inherit;outline:none}
-.finput:focus{border-color:var(--brand)}
-.finput::placeholder{color:var(--text3)}
-.drop-zone{border:2px dashed var(--line);border-radius:var(--r3);padding:22px;text-align:center;cursor:pointer;background:var(--bg);transition:.15s}
-.drop-zone:hover{border-color:var(--brand)}
-.dz-icon{font-size:32px;margin-bottom:4px}
-.dz-label{font-size:12px;color:var(--text2)}
-.dz-info{font-size:10px;color:var(--text3);margin-top:2px}
-.acts{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
-.btn{font:inherit;font-size:12px;padding:8px 16px;border-radius:var(--r2);border:1px solid var(--line);background:rgba(36,36,47,.75);color:var(--text);cursor:pointer;font-weight:500;transition:.15s}
-.btn:hover{border-color:var(--brand)}
-.btn.primary{background:var(--brand);color:var(--on-brand);border-color:var(--brand)}
-.btn.primary:hover{background:var(--brand-h)}
-.btn.primary:active{background:var(--brand-a)}
-.btn.danger{color:var(--bad);border-color:var(--bad)}
-.btn.sm{font-size:11px;padding:5px 12px}
-/* 刷新按钮交互(2026-08-06):点击后尾部出现旋转图标 + 禁用防连点,完成后恢复 */
-@keyframes wbSpin{to{transform:rotate(360deg)}}
-.btn.spinning{pointer-events:none;opacity:.75;cursor:wait}
-.btn.spinning::after{content:"⟳";display:inline-block;margin-left:7px;animation:wbSpin .9s linear infinite;transform-origin:50% 55%}
-.tip{font-size:11px;color:var(--text2);background:var(--bg);border:1px solid var(--line);border-radius:var(--r2);padding:8px 10px;margin-bottom:10px;line-height:1.6}
-.detect{font-size:11px;padding:6px 10px;border-radius:var(--r2);margin-bottom:10px;line-height:1.6;background:var(--surface);border:1px solid var(--line)}
-.detect .d-tag{font-size:10px;padding:1px 7px;border-radius:9px;margin-right:6px;font-weight:500}
-.detect.d-git{border-color:var(--ok)44}.detect.d-git .d-tag{color:var(--ok);border:1px solid var(--ok)44;background:var(--ok)10}
-.detect.d-zip{border-color:var(--cyan)55}.detect.d-zip .d-tag{color:var(--cyan);border:1px solid var(--cyan)55;background:var(--cyan)20}
-.detect.d-link{border-color:var(--line2)}.detect.d-link .d-tag{color:var(--text2);border:1px solid var(--line2);background:var(--bg)}
-.detect.d-app{border-color:var(--warn)44}.detect.d-app .d-tag{color:var(--warn);border:1px solid var(--warn)44;background:var(--warn)10}
-.preview{background:var(--bg);border:1px solid var(--line);border-radius:var(--r2);padding:10px;font-family:ui-monospace,Consolas,monospace;font-size:11px;color:var(--text2);white-space:pre-wrap;max-height:100px;overflow:auto}
-.toast{position:fixed;top:20px;left:50%;transform:translateX(-50%);background:var(--card);border:1px solid var(--line);color:var(--text);padding:10px 22px;border-radius:24px;font-size:12px;opacity:0;pointer-events:none;transition:opacity .25s;z-index:110;box-shadow:0 8px 32px rgba(0,0,0,.5)}
-.toast.show{opacity:1}
-/* 导入进度条(2026-08-06):zip 链接/Git 导入异步任务,避免干等 */
-#importBar{position:fixed;top:74px;left:50%;transform:translateX(-50%);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 18px;width:min(360px,86vw);z-index:112;box-shadow:0 12px 40px rgba(0,0,0,.5)}
-#importBar .ib-msg{font-size:12px;color:var(--text);margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:10px}
-#importBar .ib-msg .ib-pct{font-size:11px;color:var(--brand);font-weight:600}
-#importBar .ib-track{height:6px;background:var(--bg);border-radius:3px;overflow:hidden}
-#importBar .ib-fill{height:100%;background:linear-gradient(90deg,var(--brand),#ff9800);border-radius:3px;transition:width .4s ease}
-#importBar.ib-err .ib-msg{color:var(--bad)}
-#importBar.ib-err .ib-fill{background:var(--bad)}
-/* 大弹窗(存储管理等内容较多的页面级弹窗) */
-.modal-xl{max-width:min(1180px,96vw);max-height:92vh;display:flex;flex-direction:column;padding:20px 22px}
-.modal-xl .xl-body{flex:1;overflow:auto;min-height:0;padding-right:4px}
-/* 存储管理(disk-page.js 渲染,首页大弹窗) */
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:16px}
-.stat{background:var(--card);border:1px solid var(--line);border-radius:var(--r3);padding:12px 14px}
-.stat .s-label{font-size:11px;color:var(--text3);margin-bottom:4px}
-.stat .s-val{font-size:18px;font-weight:600}
-.stat .s-val small{font-size:11px;color:var(--text3);font-weight:400;margin-left:4px}
-.stat.reclaim{background:var(--brand-dim);border-color:var(--brand)44}
-.stat.reclaim .s-val{color:var(--brand)}
-.tool-card{background:var(--card);border:1px solid var(--line);border-radius:var(--r3);margin-bottom:12px;overflow:hidden;transition:border-color .15s}
-.tool-card:hover{border-color:var(--line2)}
-.tc-grid{display:grid;grid-template-columns:1fr 1fr;gap:0}
-.tc-col{padding:12px 14px;min-width:0}
-.tc-col.prog{border-right:1px solid var(--line)}
-@media(max-width:760px){.tc-col.prog{border-right:none;border-bottom:1px solid var(--line)}}
-.tc-title{font-size:11px;color:var(--text3);margin-bottom:8px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.tc-title .tag{font-size:10px;padding:1px 6px;border-radius:8px;border:1px solid var(--line)}
-.tc-name{font-size:14px;font-weight:600;word-break:break-all}
-.tc-name small{color:var(--text3);font-weight:400;margin-left:6px}
-.tc-meta{font-size:11px;color:var(--text2);margin-top:4px;line-height:1.6}
-.tc-meta b{color:var(--text);font-weight:500}
-.tc-acts{margin-top:8px;display:flex;gap:6px;flex-wrap:wrap}
-.badge{font-size:10px;padding:2px 8px;border-radius:10px;display:inline-block;margin-left:6px;vertical-align:1px}
-.b-managed{color:var(--ok);border:1px solid var(--ok)44;background:var(--ok)10}
-.b-invalid{color:var(--warn);border:1px solid var(--warn)44;background:var(--warn)10}
-.b-removed{color:var(--text2);border:1px solid var(--line2);background:var(--surface)}
-.b-ghost{color:var(--bad);border:1px solid var(--bad)44;background:var(--bad)10}
-.b-alone{color:var(--brand);border:1px solid var(--brand)44;background:var(--brand-dim)}
-.b-junk{color:var(--text3);border:1px solid var(--line2);background:var(--surface)}
-.df-list{max-height:150px;overflow:auto;font-size:11px;color:var(--text2);line-height:1.7;border:1px solid var(--line);border-radius:var(--r2);background:var(--surface);padding:6px 8px;margin-top:6px}
-.df-list .df-row{display:flex;justify-content:space-between;gap:8px}
-.df-list .df-row span:last-child{color:var(--text3);flex-shrink:0}
-.df-empty{font-size:11px;color:var(--text3);padding:6px 0}
-.df-sum{font-size:11px;color:var(--text2);margin-top:6px}
-.df-sum b{color:var(--text)}
-.alone-warn{font-size:11px;color:var(--brand);background:var(--brand-dim);border:1px solid var(--brand)44;border-radius:var(--r2);padding:6px 8px;margin-top:6px}
-/* 存储弹窗占位/空态提示(disk-page.js 用到,首页原无) */
-.ph{text-align:center;color:var(--text3);padding:40px 0;font-size:12px}
-.tip code{background:var(--card);padding:1px 4px;border-radius:4px}
-/* 拖拽排序(v0.13.1,SortableJS 引擎):被拖元素本体跟手(方案B) + 原位虚影占位 */
-.sec-title{cursor:grab}
-.card{cursor:grab}
-/* 拖动中原位置占位(ghostClass) */
-.sec.s-ghost,.card.s-ghost{opacity:.35}
-.sec.s-ghost{outline:1px dashed var(--brand)}
-/* 选中(拖动开始) */
-.sec.s-chosen,.card.s-chosen{outline:1px dashed var(--brand)}
-/* 跟手:被拖卡片/分组本体半透明 + 浮起。
-   关键约束:
-   ① transition:none!important —— .card 有 transition:.18s,Sortable 实时定位会被平滑 180ms 导致滞后;
-   ② 禁用 transform:scale —— Sortable 用 transform:translate() 定位 fallback,叠加 scale 会产生
-      位移偏差(拖得越远偏越多,视觉"不跟手")。只保留 opacity/阴影,1:1 跟手最精确。
-   z-index:200 高于顶栏(50)/tabs(40)。 */
-.card.s-fallback{opacity:.7;background:var(--card);border-color:var(--brand);box-shadow:0 14px 32px rgba(0,0,0,.55);border-radius:var(--r3);z-index:200;transition:none!important}
-.card.s-fallback:hover{background:var(--card);border-color:var(--brand)} /* 拖动中 hover 固定,防跳动 */
-.sec.s-fallback{opacity:.7;box-shadow:0 14px 32px rgba(0,0,0,.55);border-radius:var(--r3);z-index:200;transition:none!important}
-/* 空组:grid 无内容高度为 0,拖不进;给虚线占位区(min-height 可 hover)+ 提示文案 */
-.grid:empty{min-height:96px;border:1px dashed var(--line);border-radius:var(--r3);background:var(--surface);place-items:center}
-.grid:empty::after{content:"拖卡片到此处";font-size:10px;color:var(--text3);letter-spacing:.5px}
-/* 降级策略(DESIGN.md 2.5):无 backdrop-filter 环境 → 纯半透明/实底面板,玻璃是增强不是必需 */
-@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
-  .header,.tabs{background:rgba(20,20,25,.94)}
-  .card{background:rgba(255,255,255,.05)}
-  .modal{background:#1d1d26}
-}
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0f1214">
+  <title>Tools Center · 工具托管平台</title>
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="apple-touch-icon" href="/favicon.png">
+  <link rel="stylesheet" href="/js/theme.css">
 </head>
 <body>
-
-<header class="header">
-  <div class="header-inner">
-    <div class="logo"><div class="logo-icon">软</div><div class="logo-text">软件工具集<span id="meta"> 加载中</span></div></div>
-    <div class="hdr-acts">
-      <span class="hdr-stat" id="stat">—</span>
-      <button class="sm btn" id="btnRefresh" onclick="btnSpin('btnRefresh', load, '正在刷新工具列表…', '已刷新')">刷新</button>
-      <span class="cap-pill" id="capStatus" onclick="openCapDetail()" title="点击查看能力状态"></span>
-      <button class="sm btn" id="btnBackup" onclick="openToolBackup()" title="备份/恢复工具">备份</button>
-      <button class="sm btn" id="btnDisk" onclick="openDisk()" title="应用管理(编辑应用显示信息/存储清理,大弹窗)">应用</button>
-      <button class="sm btn" id="btnPass" onclick="openPass()" title="修改管理员密码">密码</button>
-      <button class="sm btn" onclick="openSettings()" title="功能开关(启用/停用附加模块)">功能</button>
-      <button class="sm btn primary" onclick="openAdd()">+ 添加</button>
+<div class="shell">
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <img src="/favicon.png" alt="" class="brand-mark">
+      <div class="brand-text">
+        <div class="brand-name">Tools Center</div>
+        <div class="brand-sub">工具托管平台</div>
+      </div>
     </div>
-  </div>
-</header>
+    <nav class="nav" id="nav">
+      <div class="nav-label">平台</div>
+      <button class="nav-item on" data-page="tools">
+        <span class="nav-ico">▦</span><span class="nav-txt">工具</span><span class="nav-badge" id="navToolCount">—</span>
+      </button>
+      <div class="nav-label">接入</div>
+      <button class="nav-item" data-page="ai" data-module="ai">
+        <span class="nav-ico">⇄</span><span class="nav-txt">AI 接口</span>
+      </button>
+      <div class="nav-label">管理</div>
+      <button class="nav-item" data-page="storage" data-module="storage">
+        <span class="nav-ico">▤</span><span class="nav-txt">应用管理</span>
+      </button>
+      <button class="nav-item" data-page="backup" data-module="backup">
+        <span class="nav-ico">↥</span><span class="nav-txt">备份与恢复</span>
+      </button>
+      <button class="nav-item" data-page="caps" data-module="capabilities">
+        <span class="nav-ico">⚙</span><span class="nav-txt">能力与授权</span>
+      </button>
+      <button class="nav-item" data-page="modules">
+        <span class="nav-ico">◧</span><span class="nav-txt">功能开关</span>
+      </button>
+      <button class="nav-item" data-page="auth" data-module="auth">
+        <span class="nav-ico">🔒</span><span class="nav-txt">管理员密码</span>
+      </button>
+    </nav>
+    <div class="sidebar-foot">
+      <span>Rust Core · <span id="footVer">…</span></span>
+      <span>外部 AI 通过 MCP / REST 接入</span>
+    </div>
+  </aside>
 
-<nav class="tabs" id="tabs"><div class="tabs-inner"><button class="tab on" data-cat="all">全部</button></div></nav>
+  <div class="main-wrap">
+    <header class="topbar">
+      <img src="/favicon.png" alt="" class="mobile-brand">
+      <div class="page-head">
+        <h1 id="pageTitle">工具</h1>
+        <span class="page-sub" id="pageSub"></span>
+      </div>
+      <div class="top-actions">
+        <button class="cap-pill" id="capPill" title="查看能力状态">能力 …</button>
+        <button class="icon-btn" id="btnRefresh" title="刷新">↻</button>
+        <button class="btn primary" id="btnAdd">＋ 添加工具</button>
+      </div>
+    </header>
 
-<main class="main" id="main">
-  <div class="empty"><div class="empty-icon">—</div><p>加载中</p></div>
-</main>
-
-<footer class="foot" id="foot">软件工具集 <span id="footVer">…</span></footer>
-
-<div class="mask" id="addMask">
-  <div class="modal">
-    <h2>添加工具</h2>
-    <div class="frow"><label>名称</label><input class="finput" id="fName" placeholder="我的工具(可选,识别失败时使用)"></div>
-    <div class="frow"><label>地址</label><input class="finput" id="fInput" placeholder="粘贴 Git 仓库 / zip 链接 / 网页地址;或拖入 zip,留空直接命名"></div>
-    <div id="fDetect" class="detect" style="display:none"></div>
-    <div id="fGitBranchRow" class="frow" style="display:none"><label>分支(可选)</label><input class="finput" id="fGitBranch" placeholder="main / 留空默认"></div>
-    <div id="fAppRows">
-      <div class="tip">留空地址时:命名创建空白模板,或<b style="color:var(--brand)">拖入带 tool.json 的 zip</b> 自动创建。</div>
-      <div class="frow"><label>代码 zip</label>
-        <div class="drop-zone" id="dropZone"
-          ondragover="event.preventDefault();this.style.borderColor='var(--brand)'"
-          ondragleave="this.style.borderColor='var(--line)'"
-          ondrop="event.preventDefault();this.style.borderColor='var(--line)';handleDrop(event.dataTransfer.files)"
-          onclick="pickZip()">
-          <div class="dz-icon">&#x1F4E6;</div>
-          <div class="dz-label">点击或拖拽 zip</div>
-          <div class="dz-info" id="fZipInfo">未选择</div>
+    <div class="page-scroll">
+      <!-- 工具首页 -->
+      <section class="page-view" id="page-tools">
+        <div class="page-toolbar">
+          <div class="tabs" id="groupTabs"></div>
+          <div class="toolbar-right">
+            <select class="select" id="capFilter">
+              <option value="">全部能力</option>
+            </select>
+            <div class="search-box">
+              <span class="search-ico">⌕</span>
+              <input id="toolSearch" placeholder="搜索工具名称或描述">
+            </div>
+          </div>
         </div>
-      </div>
-    </div>
-    <button class="btn" id="advBtn" onclick="toggleAdv()" style="width:100%;text-align:center">高级设置 ▸</button>
-    <div id="fAdv" style="display:none;margin-top:10px">
-      <div class="frow"><label>ID</label><input class="finput" id="fId" placeholder="自动生成"></div>
-      <div class="frow"><label>描述</label><input class="finput" id="fDesc" placeholder="一句话说明"></div>
-      <div class="frow"><label>分组</label><input class="finput" id="fGroup" value="工具"></div>
-      <div class="frow"><label>图标</label><input class="finput" id="fIcon" value="🔧"></div>
-      <div id="fAdvApp">
-        <div class="frow"><label>启动命令</label><input class="finput" id="fCmd" placeholder='自动: ["node","server.mjs","端口"]'></div>
-        <div class="frow"><label>端口</label><input class="finput" id="fPort" type="number" placeholder="自动"></div>
-        <div class="frow"><label>健康检查</label><input class="finput" id="fHealth" placeholder="/health"></div>
-      </div>
-    </div>
-    <div class="frow"><label>预览</label><div class="preview" id="fPreview">{ }</div></div>
-    <div class="frow" style="align-items:flex-start"><label></label><button class="btn" onclick="validateManifestUI()" style="width:auto">✓ 校验配置</button><div id="fValidateResult" style="display:none;margin-left:8px;font-size:12px;padding-top:7px"></div></div>
-    <div class="acts">
-      <button class="btn" onclick="closeAdd()">取消</button>
-      <button class="btn primary" id="saveBtn" onclick="saveAdd()">保存并启用<span style="font-weight:400;font-size:11px;opacity:.8">(自动识别输入)</span></button>
-    </div>
-  </div>
-</div>
-<div id="importBar" style="display:none">
-  <div class="ib-msg"><span id="importMsg">正在导入…</span><span class="ib-pct" id="importPct"></span></div>
-  <div class="ib-track"><div class="ib-fill" id="importFill" style="width:0%"></div></div>
-</div>
-<input type="file" id="fZipInput" accept=".zip" hidden>
-
-<!-- 工具详情弹层 -->
-<div class="mask" id="detMask">
-  <div class="modal" style="max-width:460px">
-    <div class="detail-head">
-      <div class="detail-icon" id="detIcon">🔧</div>
-      <div class="detail-title">
-        <h2 id="detName">—</h2>
-        <div class="d-sub">
-          <span id="detType"></span>
-          <span class="dot-row"><span class="card-dot" id="detDot"></span><span id="detStatus"></span></span>
+        <div id="toolGroups">
+          <div class="empty-state"><b>加载中</b>正在读取工具列表…</div>
         </div>
-      </div>
-    </div>
-    <div class="det-row"><span class="k">ID</span><span class="v" id="detId">—</span></div>
-    <div class="det-row"><span class="k">端口</span><span class="v" id="detPort">—</span></div>
-    <div class="det-row"><span class="k">能力</span><span class="v"><span class="caps" id="detCaps" style="justify-content:flex-start"></span></span></div>
-    <div class="det-row"><span class="k">错误</span><span class="v" id="detErr" style="color:var(--bad)">—</span></div>
-    <div class="det-row"><span class="k">日志</span><span class="v"><button class="btn sm" id="btnLogRefresh" onclick="btnSpin('btnLogRefresh', loadLog, '正在刷新日志…')">刷新日志</button></span></div>
-    <div class="log-box" id="detLog"><span class="log-empty">加载中…</span></div>
-    <div class="det-acts">
-      <button class="btn sm" id="detOpen" onclick="openToolDetail()">打开</button>
-      <button class="btn sm" id="detRestart" onclick="restartTool()" style="display:none">重启</button>
-      <button class="btn sm" id="detPause" onclick="togglePause()" style="display:none">暂停</button>
-      <button class="btn sm danger" onclick="closeDet()">关闭</button>
+        <div class="page-footnote">
+          点击卡片直接打开工具；卡片右上角可暂停/恢复、重启、查看详情或删除。拖动分组前的 ⋮⋮ 可调整分组顺序，拖动卡片右下角的 ⋮⋮ 可排序或跨分组移动（保存到 data/ui-order.json 与声明文件）。
+        </div>
+      </section>
+
+      <!-- AI 接口（仅外部接入） -->
+      <section class="page-view" id="page-ai" hidden>
+        <div class="page-stack">
+          <section class="card connect-card">
+            <div class="card-head">
+              <div>
+                <h2>接入信息</h2>
+                <p>外部 AI 客户端（如 DeepSeek Harness / Claude）通过 MCP 或 REST 接入平台。平台本身不内置 AI 模型与对话。</p>
+              </div>
+            </div>
+            <div class="connect-grid">
+              <div class="connect-left">
+                <div class="field-row">
+                  <label for="baseUrlInput">PUBLIC_BASE_URL</label>
+                  <div class="input-group">
+                    <input id="baseUrlInput" placeholder="留空回退当前访问地址" spellcheck="false">
+                    <button class="btn" id="btnSaveBase">保存</button>
+                  </div>
+                  <div class="field-hint">用于平台返回浏览器可打开的 URL；留空时按请求 Host 回退。</div>
+                </div>
+                <div class="endpoint-list">
+                  <div class="endpoint">
+                    <span class="method mcp">MCP</span>
+                    <code data-ep-method="POST" data-ep-path="/mcp">POST http://127.0.0.1:8080/mcp</code>
+                    <span class="ep-note">Streamable HTTP</span>
+                    <button class="btn sm" data-copy-ep>复制</button>
+                  </div>
+                  <div class="endpoint">
+                    <span class="method get">GET</span>
+                    <code data-ep-method="GET" data-ep-path="/api/ai/tools">GET http://127.0.0.1:8080/api/ai/tools</code>
+                    <span class="ep-note">REST 工具清单</span>
+                    <button class="btn sm" data-copy-ep>复制</button>
+                  </div>
+                  <div class="endpoint">
+                    <span class="method post">POST</span>
+                    <code data-ep-method="POST" data-ep-path="/api/ai/tools/&lt;工具名&gt;/call">POST http://127.0.0.1:8080/api/ai/tools/&lt;工具名&gt;/call</code>
+                    <span class="ep-note">请求体 = 工具参数 JSON</span>
+                    <button class="btn sm" data-copy-ep>复制</button>
+                  </div>
+                  <div class="endpoint">
+                    <span class="method get">GET</span>
+                    <code data-ep-method="GET" data-ep-path="/api/ai/openapi.json">GET http://127.0.0.1:8080/api/ai/openapi.json</code>
+                    <span class="ep-note">OpenAPI 3.1 文档</span>
+                    <button class="btn sm" data-copy-ep>复制</button>
+                  </div>
+                  <div class="endpoint">
+                    <span class="method auth">AUTH</span>
+                    <code>Authorization: Bearer tc_ai_...</code>
+                    <span class="ep-note">AI 令牌，不使用管理员密码</span>
+                  </div>
+                </div>
+              </div>
+              <div class="connect-right">
+                <div class="code-block">
+                  <div class="code-head">
+                    <span>MCP 客户端配置示例</span>
+                    <button class="btn sm" id="btnCopyMcp">复制配置</button>
+                  </div>
+                  <pre id="mcpConfig"></pre>
+                </div>
+                <div class="connect-note">
+                  接入规范：MCP 工具 <code>get_guide</code> / MCP 资源 <code>tc://guide</code>。将示例中的令牌替换为下方生成的真实 <code>tc_ai_...</code> 令牌。
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <div class="ai-lower-grid">
+            <section class="card mcp-card">
+              <div class="card-head">
+                <div>
+                  <h2>MCP 工具清单（11 个）</h2>
+                  <p>外部 AI 连接 /mcp 后可见；实际权限随令牌 scope 与工具归属校验变化。</p>
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table class="table compact">
+                  <thead>
+                    <tr><th>工具</th><th>权限</th><th>作用</th></tr>
+                  </thead>
+                  <tbody id="mcpTableBody"></tbody>
+                </table>
+              </div>
+            </section>
+
+            <div class="stack">
+              <section class="card token-card">
+                <div class="card-head">
+                  <div>
+                    <h2>AI 访问令牌</h2>
+                    <p>明文只显示一次，服务端仅存 SHA-256 哈希。可生成多把命名令牌并存、轮换、吊销，吊销后立即 401。</p>
+                  </div>
+                </div>
+                <div class="token-form">
+                  <input id="tokenName" placeholder="令牌名称，如 dsh-nas">
+                  <select id="tokenScope">
+                    <option value="author">author（默认，可创建/更新自己创建的工具）</option>
+                    <option value="read">read（仅调用只读工具）</option>
+                    <option value="write">write（管理员兼容，可管理人工工具/删除，慎用）</option>
+                  </select>
+                  <button class="btn primary" id="btnGenToken">生成令牌</button>
+                </div>
+                <div class="token-reveal" id="tokenReveal" hidden>
+                  <div class="reveal-title">新令牌（明文仅显示一次，请立即保存）</div>
+                  <div class="input-group">
+                    <code id="newTokenValue"></code>
+                    <button class="btn sm" id="btnCopyNewToken">复制</button>
+                  </div>
+                </div>
+                <div class="token-list" id="tokenList"></div>
+                <div class="footnote">
+                  <b>scope 说明：</b>author 可调用只读工具并创建/更新由同一令牌创建的工具，不能删除工具或修改人工工具；read 仅只读；write 为管理员兼容令牌。
+                </div>
+              </section>
+
+              <section class="card cap-card">
+                <div class="card-head">
+                  <div>
+                    <h2>对外暴露的能力</h2>
+                    <p>外部 AI 可通过 MCP 工具 <code>get_capability_catalog</code> / 资源 <code>tc://capabilities</code> 查询。</p>
+                  </div>
+                </div>
+                <div class="cap-catalog">
+                  <div class="catalog-title">平台能力</div>
+                  <div class="catalog-chips">
+                    <span class="cap-chip">💾 storage</span>
+                    <span class="cap-chip">🌐 browser:read</span>
+                    <span class="cap-chip">🖱 browser:interact</span>
+                  </div>
+                  <div class="catalog-title" id="aiSourceTitle">AI 只读数据源（ai.read）</div>
+                  <div class="source-list" id="aiSourceList"><div><span>加载中…</span></div></div>
+                </div>
+                <div class="footnote">
+                  AI 只读数据源只按工具声明的白名单读取（<code>read_tool_data</code>），不接收调用方路径或 URL。
+                </div>
+              </section>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 应用管理 -->
+      <section class="page-view" id="page-storage" hidden>
+        <div class="page-stack">
+          <section class="card">
+            <div class="card-head">
+              <div>
+                <h2>已安装应用</h2>
+                <p>程序与数据分列管理：程序可重建，数据可单独清理；清理/删除前自动备份到 data/backups。</p>
+              </div>
+              <div class="head-actions">
+                <button class="btn" id="btnDiskRefresh">刷新</button>
+                <button class="btn" id="btnBackupAll">备份全部</button>
+              </div>
+            </div>
+            <div class="metrics-row" id="storageMetrics"></div>
+            <div class="table-wrap">
+              <table class="table">
+                <thead>
+                  <tr>
+                    <th>应用</th>
+                    <th>类型</th>
+                    <th>程序</th>
+                    <th>数据</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody id="storageTableBody"><tr><td colspan="5" class="muted">加载中…</td></tr></tbody>
+              </table>
+            </div>
+            <div class="footnote">
+              清理程序会移除可重建的程序文件（重新部署后可恢复）；清理数据会移除该应用的数据目录（无法从程序恢复，可从备份恢复）。编辑应用信息可修改名称、图标、分组、描述与链接。
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <!-- 备份与恢复 -->
+      <section class="page-view" id="page-backup" hidden>
+        <div class="page-stack">
+          <section class="card">
+            <div class="card-head">
+              <div>
+                <h2>工具备份</h2>
+                <p>全量备份工具的程序与配置；恢复前会先保存当前快照，可按备份勾选需要恢复的工具。</p>
+              </div>
+              <div class="head-actions">
+                <button class="btn" id="btnBackupRefresh">刷新</button>
+                <button class="btn primary" id="btnBackupNow">立即备份</button>
+              </div>
+            </div>
+            <div class="backup-list" id="backupList"><div class="backup-empty">加载中…</div></div>
+            <div class="backup-bar">
+              <label class="check-all"><input type="checkbox" id="backupCheckAll"> 全选</label>
+              <button class="btn" id="btnRestoreSelected" disabled>恢复所选</button>
+              <span class="muted" id="backupSelectionHint">未选择工具</span>
+            </div>
+          </section>
+
+          <div class="backup-bottom-grid" id="backupBottomGrid">
+            <section class="card" id="webdavCard">
+              <div class="card-head">
+                <div>
+                  <h2>WebDAV 云同步</h2>
+                  <p>配置保存在平台中（字段：url / user / pass），可用于备份上传到 WebDAV。</p>
+                </div>
+                <span class="status-tag off" id="webdavStatus">未配置</span>
+              </div>
+              <div class="form-grid">
+                <label class="field">
+                  <span>WebDAV 地址</span>
+                  <input id="wdUrl" placeholder="https://dav.example.com/remote.php/dav/files/me/backup/" spellcheck="false">
+                </label>
+                <label class="field">
+                  <span>用户名</span>
+                  <input id="wdUser" autocomplete="off" spellcheck="false">
+                </label>
+                <label class="field">
+                  <span>密码</span>
+                  <input id="wdPass" type="password" placeholder="每次保存需填写" autocomplete="new-password">
+                </label>
+              </div>
+              <div class="form-actions">
+                <button class="btn primary" id="btnSaveWebdav">保存配置</button>
+                <button class="btn" id="btnTestWebdav">测试连接</button>
+                <button class="btn" id="btnUploadWebdav">上传最新备份</button>
+                <span class="muted" id="webdavHint">对应 /api/webdav、/test、/upload</span>
+              </div>
+            </section>
+
+            <section class="card platform-card">
+              <div class="card-head">
+                <div>
+                  <h2>平台数据备份</h2>
+                  <p>备份平台自身数据目录（工具数据、设置、排序偏好等），对应 /api/backup 与 /api/restore。</p>
+                </div>
+              </div>
+              <div class="platform-meta" id="platformBackupMeta">
+                <div class="meta-line"><span>最近备份</span><b id="platformLatest">—</b></div>
+                <div class="meta-line"><span>备份数量</span><b id="platformCount">0 份</b></div>
+                <div class="meta-line"><span>恢复目标</span>
+                  <select id="platformRestoreSelect" disabled><option value="">暂无备份</option></select>
+                </div>
+              </div>
+              <div class="inline-actions platform-actions">
+                <button class="btn" id="btnPlatformBackup">立即备份平台数据</button>
+                <button class="btn" id="btnPlatformRestore" disabled>恢复所选</button>
+              </div>
+            </section>
+          </div>
+          <div class="inline-note" id="webdavOffNote" hidden>WebDAV 模块已关闭（功能开关 → webdav 可开启）。</div>
+        </div>
+      </section>
+
+      <!-- 能力与授权 -->
+      <section class="page-view" id="page-caps" hidden>
+        <div class="page-stack">
+          <div class="caps-top-grid">
+            <section class="card">
+              <div class="card-head">
+                <div>
+                  <h2>能力运行状态</h2>
+                  <p>能力按需启动，空闲 600 秒自动回收；接口 <code>GET /api/capabilities</code>。</p>
+                </div>
+                <div class="head-actions"><button class="btn" id="btnCapRefresh">刷新状态</button></div>
+              </div>
+              <div class="table-wrap">
+                <table class="table compact">
+                  <thead><tr><th>能力</th><th>运行状态</th><th>说明</th></tr></thead>
+                  <tbody id="runtimeCapsBody"><tr><td colspan="3" class="muted">加载中…</td></tr></tbody>
+                </table>
+              </div>
+              <div class="footnote">受控浏览器能力（browser:read / browser:interact）由受控浏览器 worker 提供，仅在工具获得授权并调用时启动。</div>
+            </section>
+
+            <section class="card">
+              <div class="card-head">
+                <div>
+                  <h2>AI 只读数据源（ai.read）</h2>
+                  <p>由已部署 app 工具声明，外部 AI 只能通过 MCP <code>read_tool_data</code> 按白名单读取；平台默认只读能力为 catalog:read / tool-data:read。</p>
+                </div>
+              </div>
+              <div class="source-grid" id="aiSources"><div class="source-card"><b>加载中…</b></div></div>
+            </section>
+          </div>
+
+          <section class="card">
+            <div class="card-head">
+              <div>
+                <h2>工具能力与授权</h2>
+                <p>工具在 manifest / tool.json 中声明能力需求；browser:read / browser:interact 需管理员按 toolId + revision 授权，工具更新后 revision 变化需重新授权。</p>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="table compact">
+                <thead><tr><th>工具</th><th>声明能力</th><th>授权状态</th><th>操作</th></tr></thead>
+                <tbody id="capToolsBody"><tr><td colspan="4" class="muted">加载中…</td></tr></tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <!-- 功能开关 -->
+      <section class="page-view" id="page-modules" hidden>
+        <div class="page-stack">
+          <section class="card">
+            <div class="card-head">
+              <div>
+                <h2>功能模块</h2>
+                <p>按模块开启或关闭平台功能：关闭后入口隐藏、后端接口返回 404；保存后即时生效。主干框架不可关。</p>
+              </div>
+            </div>
+            <div class="module-grid" id="moduleList"><div class="muted">加载中…</div></div>
+            <div class="form-actions">
+              <button class="btn primary" id="btnSaveModules">保存设置</button>
+              <button class="btn" id="btnResetModules">还原</button>
+              <span class="muted">对应 src/settings.rs · 7 个模块</span>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <!-- 管理员密码 -->
+      <section class="page-view" id="page-auth" hidden>
+        <div class="auth-layout">
+          <section class="card">
+            <div class="card-head">
+              <div>
+                <h2>管理员密码</h2>
+                <p>可选。留空 = 无密码；设置后所有管理、备份、日志、控制接口都会校验管理员密码。</p>
+              </div>
+              <span class="status-tag off" id="authStatus">未设置</span>
+            </div>
+            <div class="auth-form">
+              <label class="field">
+                <span>当前状态</span>
+                <div class="readonly-value" id="authCurrent">加载中…</div>
+              </label>
+              <label class="field" id="authOldRow" hidden>
+                <span>当前密码</span>
+                <input id="authOld" type="password" placeholder="修改或清除前需验证当前密码" autocomplete="current-password">
+              </label>
+              <label class="field">
+                <span>新密码</span>
+                <input id="authNew" type="password" placeholder="输入新密码（留空 = 无密码）" autocomplete="new-password">
+              </label>
+              <label class="field">
+                <span>确认新密码</span>
+                <input id="authConfirm" type="password" placeholder="再次输入新密码" autocomplete="new-password">
+              </label>
+              <div class="form-actions">
+                <button class="btn primary" id="btnSaveAuth">保存新密码</button>
+                <button class="btn" id="btnClearAuth">清除密码</button>
+              </div>
+            </div>
+          </section>
+
+          <section class="card tips-card">
+            <div class="card-head">
+              <div>
+                <h2>密码说明</h2>
+                <p>管理员密码只用于平台管理接口，与外部 AI 接入相互独立。</p>
+              </div>
+            </div>
+            <div class="tip-list">
+              <div class="tip-row"><span class="tip-k">保护范围</span><div>设置后，删除工具、备份/恢复、日志、重启/暂停等管理接口都会校验管理员密码。</div></div>
+              <div class="tip-row"><span class="tip-k">空密码</span><div>留空即无密码状态；清除密码后平台不再校验。</div></div>
+              <div class="tip-row"><span class="tip-k">AI 接入</span><div>外部 AI 使用 <code>Authorization: Bearer tc_ai_...</code>，不要在 AI 配置里填写管理员密码。</div></div>
+              <div class="tip-row"><span class="tip-k">令牌独立</span><div>AI 访问令牌在「AI 接口」中单独生成、轮换与吊销，不受管理员密码影响。</div></div>
+            </div>
+          </section>
+        </div>
+      </section>
     </div>
   </div>
 </div>
 
-<!-- 能力状态弹层 -->
-<div class="mask" id="capMask">
-  <div class="modal" style="max-width:420px">
-    <h2>能力状态</h2>
-    <div class="tip">能力模块按需启动(工具首次调用才加载),空闲 600s 自动回收。</div>
-    <div id="capList"></div>
-    <div class="acts"><button class="btn danger" onclick="closeCap()">关闭</button></div>
-  </div>
-</div>
-<div class="toast" id="toast"></div>
-
-<div class="mask" id="cfmMask" style="z-index:130"><!-- 确认框永远在顶层(大弹窗 diskMask 会盖住普通 mask) -->
-  <div class="modal" style="max-width:340px">
-    <h2>确认删除</h2>
-    <div class="tip" id="cfmMsg"></div>
-    <input class="finput" id="cfmPass" type="password" placeholder="管理员密码">
-    <div class="acts">
-      <button class="btn" onclick="closeCfm(false)">取消</button>
-      <button class="btn danger" id="cfmOk">确认</button>
-    </div>
-  </div>
-</div>
-
-<div class="mask" id="passMask">
-  <div class="modal" style="max-width:340px">
-    <h2 id="passTitle">设置管理员密码</h2>
-    <div class="tip" id="passTip">密码用于删除工具等敏感操作。留空新密码 = 无密码状态。</div>
-    <input class="finput" id="oldPass" type="password" placeholder="旧密码" style="display:none">
-    <input class="finput" id="newPass1" type="password" placeholder="新密码(留空 = 无密码)">
-    <input class="finput" id="newPass2" type="password" placeholder="再次输入新密码" style="margin-top:8px">
-    <div class="acts">
-      <button class="btn" onclick="closePass()">取消</button>
-      <button class="btn primary" id="passOk">确认</button>
-    </div>
-  </div>
+<!-- 移动端底部导航与更多菜单 -->
+<nav class="mobile-tbar" id="mobileTbar" aria-label="主导航">
+  <button class="tbar-item on" data-page="tools"><span class="tbar-ico">▦</span><span>工具</span></button>
+  <button class="tbar-item" data-page="ai" data-module="ai"><span class="tbar-ico">⇄</span><span>AI 接口</span></button>
+  <button class="tbar-item" data-page="storage" data-module="storage"><span class="tbar-ico">▤</span><span>应用</span></button>
+  <button class="tbar-item" data-page="backup" data-module="backup"><span class="tbar-ico">↥</span><span>备份</span></button>
+  <button class="tbar-item" data-page="more" id="tbarMore"><span class="tbar-ico">⋯</span><span>更多</span></button>
+</nav>
+<div class="sheet-mask" id="sheetMask"></div>
+<div class="more-sheet" id="moreSheet" role="dialog" aria-label="更多功能">
+  <div class="sheet-handle"></div>
+  <div class="sheet-title">更多功能</div>
+  <button class="sheet-item" data-page="caps" data-module="capabilities">
+    <span class="sheet-ico">⚙</span>
+    <span class="sheet-txt"><b>能力与授权</b><small>能力运行状态与 browser 授权</small></span>
+    <span class="sheet-arrow">›</span>
+  </button>
+  <button class="sheet-item" data-page="modules">
+    <span class="sheet-ico">◧</span>
+    <span class="sheet-txt"><b>功能开关</b><small>7 个平台功能模块</small></span>
+    <span class="sheet-arrow">›</span>
+  </button>
+  <button class="sheet-item" data-page="auth" data-module="auth">
+    <span class="sheet-ico">🔒</span>
+    <span class="sheet-txt"><b>管理员密码</b><small>设置或清除管理员密码</small></span>
+    <span class="sheet-arrow">›</span>
+  </button>
 </div>
 
-<!-- 工具备份/恢复弹窗 -->
-<div class="mask" id="tbMask">
-  <div class="modal" style="max-width:560px">
-    <h2>工具备份与恢复</h2>
-    <div class="tip">备份所有工具(代码+数据)为 zip;删除工具前建议先备份,误删后可恢复。</div>
-    <div class="tb-actions" style="display:flex;gap:8px;margin:10px 0">
-      <button class="btn primary" onclick="tbCreate()" id="tbCreateBtn">立即备份</button>
-      <button class="btn" id="btnTbRefresh" onclick="btnSpin('btnTbRefresh', tbRefresh, '正在刷新备份列表…')">刷新列表</button>
+<div class="modal-mask" id="modalMask">
+  <div class="modal" id="modalBox" role="dialog" aria-modal="true"></div>
+</div>
+<div class="modal-mask pass-prompt-mask" id="passPromptMask">
+  <div class="modal narrow" role="dialog" aria-modal="true" aria-label="管理员验证">
+    <div class="modal-head">
+      <div><h3>管理员验证</h3><div class="modal-sub">此操作需要管理员密码</div></div>
     </div>
-    <div id="tbList" style="max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px">
-      <div class="tip" style="text-align:center;padding:20px">加载中…</div>
+    <div class="modal-body">
+      <div class="warn-box" id="passPromptMsg">请输入管理员密码以继续。</div>
+      <label class="field"><span>管理员密码</span>
+        <input type="password" id="passPromptInput" autocomplete="current-password" placeholder="输入管理员密码">
+      </label>
     </div>
-    <div class="acts" style="margin-top:10px">
-      <button class="btn" onclick="closeToolBackup()">关闭</button>
-      <button class="btn primary" onclick="tbRestoreSelected()" id="tbRestoreBtn" disabled>恢复所选</button>
+    <div class="modal-foot">
+      <button class="btn" id="passPromptCancel">取消</button>
+      <button class="btn primary" id="passPromptOk">确认</button>
     </div>
   </div>
 </div>
+<div class="toast-wrap" id="toastWrap"></div>
 
-<!-- 设置弹窗:功能模块开关(v0.11.7) -->
-<div class="mask" id="settingsMask">
-  <div class="modal" style="max-width:520px">
-    <h2>功能开关</h2>
-    <div class="tip">控制附加模块是否启用;关闭后对应入口隐藏、后端接口 404(保存即生效)。<b>主干框架(工具托管/访问/日志)不可关。</b></div>
-    <div id="settingsList" style="max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px">
-      <div class="tip" style="text-align:center;padding:16px">加载中…</div>
-    </div>
-    <div class="acts" style="margin-top:12px">
-      <button class="btn" onclick="closeSettings()">取消</button>
-      <button class="btn primary" onclick="saveSettings()" id="settingsSaveBtn">保存(即时生效)</button>
-    </div>
-  </div>
-</div>
-
-<!-- 应用管理大弹窗(2026-08-06:由独立页 /disk.html 改回弹窗;v0.12.2 更名"应用管理"并支持编辑应用显示信息,点击空白处/Esc/✕ 关闭) -->
-<div class="mask" id="diskMask">
-  <div class="modal modal-xl">
-    <h2 style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-      <span>🗂️ 应用管理</span>
-      <span style="display:flex;gap:8px">
-        <button class="btn" id="btnDiskRefresh" onclick="btnSpin('btnDiskRefresh', diskRefresh, '正在扫描应用…', '已刷新')">刷新</button>
-        <button class="btn primary" onclick="openDiskBackup()">备份全部</button>
-        <button class="btn" onclick="closeDisk()">✕ 关闭</button>
-      </span>
-    </h2>
-    <div class="tip">每个应用占一行,<b>左列程序</b>(代码,可重建)与<b>右列数据</b>(用户数据,单独清理)分开标注;<b>「✏️ 编辑」可修改应用的名称/图标/分组/描述</b>(即首页卡片上显示的内容)。清理/删除前会自动备份到 <code>data/backups/</code>(可还原)。</div>
-    <div class="xl-body">
-      <div class="stats" id="diskStats"></div>
-      <div id="diskList"><div class="ph">加载中…</div></div>
-    </div>
-  </div>
-</div>
-
-<!-- 应用信息编辑弹窗(v0.12.2:名称/图标/分组/描述;v0.12.6:link 型可改链接,写回 tool.json) -->
-<div class="mask" id="metaMask">
-  <div class="modal">
-    <h2>✏️ 编辑应用信息</h2>
-    <div class="tip">修改后立即写回声明文件(tool.json),首页卡片/分类同步更新。运行配置(cmd/端口)不受影响。</div>
-    <div class="frow"><label>名称</label><input class="finput" id="mName" placeholder="显示在卡片上的名称"></div>
-    <div class="frow"><label>图标</label><input class="finput" id="mIcon" placeholder="Emoji,如 📦"></div>
-    <div class="frow"><label>分组</label><input class="finput" id="mGroup" placeholder="分类标签,如 工具 / 监控"></div>
-    <div class="frow" style="align-items:flex-start"><label>描述</label><textarea class="finput" id="mDesc" rows="2" style="resize:vertical" placeholder="一句话说明"></textarea></div>
-    <div class="frow" id="mUrlRow" style="display:none"><label>链接</label><input class="finput" id="mUrl" placeholder="http(s)://…(link 型跳转目标)"></div>
-    <div class="acts">
-      <button class="btn" onclick="closeMeta()">取消</button>
-      <button class="btn primary" id="metaSaveBtn" onclick="saveMeta()">保存</button>
-    </div>
-  </div>
-</div>
-
-<script src="/js/api.js"></script>
 <script src="/js/ui.js"></script>
-<script src="/js/cards.js"></script>
-<script src="/js/detail.js"></script>
-<script src="/js/disk-page.js"></script>
+<script src="/js/api.js"></script>
 <script src="/js/vendor/sortable.min.js"></script>
-<script src="/js/dnd.js"></script>
+<script src="/js/tools.js"></script>
+<script src="/js/pages.js"></script>
 <script src="/js/app.js"></script>
 </body>
 </html>

@@ -99,7 +99,7 @@ tools-center/
 ├── .dockerignore
 ├── package.json          # 仅 {"type":"module"},无依赖
 ├── public/
-│   └── index.html        # 首页(原生 HTML/CSS/JS,深色粉红风格与积分工具一致)
+│   └── index.html        # 首页(原生 HTML/CSS/JS,深色淡雅极简「雾墨」;逻辑在 public/js/)
 ├── tools/                # ★ 工具目录(挂载为数据卷)
 │   └── wb-credits/       # 示例:积分仪表盘
 │       ├── tool.json     # 工具声明
@@ -241,8 +241,8 @@ GET  /api/logs/<id>?lines → logger.read(link 型返回 400)
 
 ## 七、前端首页(`public/index.html`)
 
-- 原生 HTML/CSS/JS,深色粉红主题(与积分仪表盘视觉一致,`#ff9292` 系)
-- 结构:顶栏(标题 + 状态总览)→ 分组卡片网格
+- 原生 HTML/CSS/JS,深色淡雅极简「雾墨」主题(石墨青灰底 + 苔灰绿 `#a9c3b6` 强调;样式在 `public/js/theme.css`)
+- 结构:侧栏页面导航(工具 / AI 接口 / 应用管理 / 备份与恢复 / 能力与授权 / 功能开关 / 管理员密码) + 顶栏 + 页面内容;工具页为分组 Bento 卡片网格 + 平台概览;移动端底部 TabBar + 更多面板
 - 每卡片:图标 / 名称 / 描述 / 状态点(绿=健康、黄=启动中、红=异常;link 型可配 health 探活)
 - 点击行为:**app 型** → 进入 `/tool/<id>/`(新标签页);**link 型** → 卡片带"外部"小标记,点击直接新标签页打开 `url`
 - 打开时 `fetch(/api/tools)` 渲染(访问即重扫,放目录刷新即出);**无自动轮询**,右上角手动刷新按钮(状态变化不频繁,轮询浪费)

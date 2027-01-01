@@ -31,7 +31,7 @@ src/main.rs(Rust 入口:初始化配置 + HTTP/WS 服务 + 优雅组装)
 ├── src/capabilities/      能力运行时(storage/browser)、授权/审计/broker
 ├── src/worker.rs + src/bin/tc-browser-worker.rs  受控 headless Chromium worker(CDP + 出站代理)
 └── src/config.rs          常量与运行目录(TOOLS_DIR/DATA_DIR/PORT 等环境变量)
-public/js/                 前端六文件:api(请求)/ui(基础)/cards(渲染)/detail(详情)/disk(存储)/app(主逻辑)
+public/js/                 前端:ui(基础/弹窗)/api(请求)/tools(首页/添加/详情/拖拽)/pages(管理页)/app(路由/开关/初始化)/theme.css(主题);vendor 放单文件第三方库
 ```
 
 - **单容器 + 子进程**:平台为 Rust 单二进制,工具子进程沿用各自运行时(镜像保留 Node/Python3);不搞每工具一容器

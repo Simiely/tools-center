@@ -1,4 +1,5 @@
 // routes.rs - 全部 HTTP 路由处理器与匹配(顺序敏感,按旧版 GROUPS 顺序;module 关闭则整组不注册)
+use crate::ai::catalog::list_all_data_sources;
 use crate::ai::policy::authorize_ai_invocation;
 use crate::ai::tokens::{
     bearer_from_headers, create_token, list_tokens, revoke_token, verify_token,
@@ -1161,7 +1162,14 @@ pub async fn handle(req: Request<Incoming>) -> Resp {
 
     // 9. settings(主干)
     if method == Method::GET && path == "/api/public-config" {
-        return json_response(200, &json!({"ok": true, "modules": modules_json()}));
+        return json_response(
+            200,
+            &json!({
+                "ok": true,
+                "modules": modules_json(),
+                "publicBaseUrl": get_public_base_url(),
+            }),
+        );
     }
     if path == "/api/admin/settings" {
         if method == Method::GET {
@@ -1337,7 +1345,26 @@ pub async fn handle(req: Request<Incoming>) -> Resp {
     // 11. cap(module: capabilities)
     if module_on("capabilities") {
         if method == Method::GET && path == "/api/capabilities" {
-            return json_response(200, &json!({"ok": true, "capabilities": capabilities_status()}));
+            let sources: Vec<Value> = list_all_data_sources()
+                .into_iter()
+                .map(|e| {
+                    json!({
+                        "toolId": e.tool_id,
+                        "toolName": e.tool_name,
+                        "id": e.source.id,
+                        "title": e.source.title,
+                        "format": e.source.format,
+                    })
+                })
+                .collect();
+            return json_response(
+                200,
+                &json!({
+                    "ok": true,
+                    "capabilities": capabilities_status(),
+                    "aiReadSources": sources,
+                }),
+            );
         }
         if method == Method::POST
             && path.starts_with("/api/capabilities/")
