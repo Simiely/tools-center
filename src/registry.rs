@@ -55,6 +55,15 @@ impl ToolSpec {
             m.insert("port".into(), Value::from(p));
         }
         m.insert("runtime".into(), Value::String(self.runtime.clone()));
+        if self.runtime == "rust" {
+            // 归一化后 cmd[0] 即入口可执行文件，校验视图回填 entry 以通过 runtime=rust 校验
+            if let Some(first) = self.cmd.first() {
+                let entry = first.strip_prefix("./").unwrap_or(first.as_str());
+                if !entry.is_empty() {
+                    m.insert("entry".into(), Value::String(entry.to_string()));
+                }
+            }
+        }
         m.insert(
             "capabilities".into(),
             Value::Array(self.capabilities.iter().map(|s| Value::String(s.clone())).collect()),
