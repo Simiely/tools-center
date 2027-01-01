@@ -115,18 +115,41 @@ pub fn normalize_manifest(raw: Option<&Value>, fallback_id: &str) -> Manifest {
         }
     } else {
         if let Some(entry) = truthy_str(r.get("entry")) {
-            let run = if m.runtime == "node" { "node".to_string() } else { m.runtime.clone() };
-            let mut cmd = vec![run, entry];
-            if let Some(p) = m.port {
+            let port_arg = if let Some(p) = m.port {
                 if p != 0 {
-                    cmd.push(p.to_string());
+                    Some(p.to_string())
+                } else {
+                    None
                 }
             } else if let Some(Value::String(s)) = r.get("port") {
                 if !s.is_empty() {
-                    cmd.push(s.clone());
+                    Some(s.clone())
+                } else {
+                    None
                 }
+            } else {
+                None
+            };
+            if m.runtime == "rust" {
+                // 原生可执行文件：入口即二进制，由平台直接 exec（端口作为 argv[1]）
+                let exe = if entry.starts_with('/') || entry.starts_with("./") {
+                    entry
+                } else {
+                    format!("./{}", entry)
+                };
+                let mut cmd = vec![exe];
+                if let Some(p) = port_arg {
+                    cmd.push(p);
+                }
+                m.cmd = cmd;
+            } else {
+                let run = if m.runtime == "node" { "node".to_string() } else { m.runtime.clone() };
+                let mut cmd = vec![run, entry];
+                if let Some(p) = port_arg {
+                    cmd.push(p);
+                }
+                m.cmd = cmd;
             }
-            m.cmd = cmd;
         }
         if r.get("type").and_then(|v| v.as_str()) == Some("link") {
             m.type_ = "link".to_string();
@@ -252,8 +275,11 @@ pub fn validate(spec: &Value) -> Vec<String> {
         }
         if has_runtime {
             let rt = obj.get("runtime").map(js_string).unwrap_or_default();
-            if !["node", "python", "deno", "bun"].contains(&rt.as_str()) {
-                errs.push(format!("runtime 仅支持 node/python/deno/bun(当前: {})", rt));
+            if !["node", "python", "deno", "bun", "rust"].contains(&rt.as_str()) {
+                errs.push(format!("runtime 仅支持 node/python/deno/bun/rust(当前: {})", rt));
+            }
+            if rt == "rust" && !has_entry {
+                errs.push("runtime=rust 需提供 entry(可执行文件相对路径)".to_string());
             }
         }
     }

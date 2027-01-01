@@ -46,6 +46,17 @@ fn manifest_static_and_app_normalize() {
     assert_eq!(ln.link_url, "https://example.com");
     assert_eq!(assert_link_url("javascript:alert(1)").is_err(), true);
     assert_eq!(assert_link_url("https://example.com/x").unwrap(), "https://example.com/x");
+
+    // Rust 原生工具：runtime=rust 直接执行入口二进制，端口作为 argv[1]
+    let rs = json!({"id":"rs-a","name":"原生应用","runtime":"rust","entry":"bin/demo","port":8101,"health":"/health","capabilities":["browser:read"]});
+    assert!(tools_center::manifest::validate(&rs).is_empty());
+    let rn = normalize_manifest(Some(&rs), "fallback");
+    assert_eq!(rn.cmd, vec!["./bin/demo".to_string(), "8101".to_string()]);
+    assert_eq!(rn.cap_strings(), vec!["browser:read".to_string()]);
+    let rs_abs = json!({"id":"rs-b","name":"原生应用","runtime":"rust","entry":"./demo","port":8102});
+    assert_eq!(normalize_manifest(Some(&rs_abs), "x").cmd, vec!["./demo".to_string(), "8102".to_string()]);
+    let rs_bad = json!({"id":"rs-c","name":"原生应用","runtime":"rust","port":8103});
+    assert!(tools_center::manifest::validate(&rs_bad).iter().any(|e| e.contains("entry")));
 }
 
 #[test]

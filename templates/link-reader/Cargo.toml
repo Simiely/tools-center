@@ -1,0 +1,20 @@
+[package]
+name = "link-reader"
+version = "0.21.0"
+edition = "2021"
+description = "tools-center 链接深读工具（Rust 原生实现，经平台受控浏览器读取公网网页正文）"
+
+[[bin]]
+name = "link-reader"
+path = "src/main.rs"
+
+[dependencies]
+serde_json = "1"
+url = "2"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
