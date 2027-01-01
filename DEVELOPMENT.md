@@ -5,8 +5,9 @@
 
 ## 一、项目概览
 
-Node 零依赖的"轻量工具统一宿主":个人写的各种轻量小工具以声明式(`tool.json`)接入,
-统一入口 + 子进程托管,常驻 NAS。核心哲学与 `workbuddy-credits-tool` 一致——**轻量到底、模块化、零依赖**。
+Rust 实现的"轻量工具统一宿主":个人写的各种轻量小工具以声明式(`manifest.json` / 兼容旧 `tool.json`)接入,
+统一入口 + 子进程托管,常驻 NAS。核心哲学与 `workbuddy-credits-tool` 一致——**轻量到底、模块化、依赖克制**。
+平台后端(主服务 + browser-worker)已整体迁移为 Rust(单 crate 双 bin);Node 仅作为被托管 app 工具的运行时之一。
 
 - 当前阶段:M1 平台骨架 ✅ / M2 接入积分仪表盘 ✅ / 程序完整化(自助接入 + Docker + 指南)✅;M3 微信读书服务化 / M4 NAS 部署待做
 - 关键数字:主端口 `8080`(可 PORT 覆盖)、工具段 `8100~8199`、健康轮询 30s、代理超时 60s、日志保留 7 天、拉起退避 1s→30s(连败 5 次停)
@@ -16,22 +17,25 @@ Node 零依赖的"轻量工具统一宿主":个人写的各种轻量小工具以
 ## 二、架构说明(摘要)
 
 ```
-server.mjs(入口:组装 + 路由;对 /tool/<id> 无尾斜杠做 301 规范化)
-├── lib/core/registry.js   扫描 tools/*/tool.json → Map<id, ToolSpec>(校验 type/端口/冲突)
-│                          createTool/removeTool(在线增删;removeTool 幽灵幂等兜底)
-├── lib/core/lifecycle.js  生命周期状态:removedSet(已解除托管)/pausedSet(已暂停)持久化
-├── lib/core/disk-ops.js   存储管理:磁盘扫描分类(托管/无效/解除/幽灵)/清理/恢复/先停进程再删
-├── lib/core/manager.js    进程监督/对账(app 型):配置指纹 / 可重入锁内 reconcile / 退避拉起 / SIGTERM→SIGKILL / 健康探测
-├── lib/core/outbound-http.js  出站 HTTP 安全边界(私网/DNS rebinding/重定向/大小超时)
-├── lib/core/proxy.js      反代(app 型)/tool/<id>;HTML 响应自动注入 __BASE__;link 型 302;WS 升级
-├── lib/core/logger.js     stdout/stderr → data/logs/<id>.log(按天滚动)+ 内存 200 行
-└── lib/core/config.js     常量:端口/超时/间隔/退避参数
-lib/routes/                路由按域拆分(v0.11):tools-proxy/tools-crud/tools-files/tools-prefix/backup/webdav/admin/disk/cap/helpers/index
+src/main.rs(Rust 入口:初始化配置 + HTTP/WS 服务 + 优雅组装)
+├── src/registry.rs        扫描 tools/*/{manifest.json,tool.json} → 工具注册表(校验 type/端口/冲突)
+├── src/lifecycle.rs       生命周期状态:removed/paused 持久化(data/removed-tools.json、paused-tools.json)
+├── src/disk.rs            存储管理:磁盘扫描分类(托管/无效/解除/幽灵)/清理/恢复/先停进程再删
+├── src/manager.rs         进程监督/对账(app 型):配置指纹 / 可重入锁内 reconcile / 退避拉起 / SIGTERM→SIGKILL / 健康探测
+├── src/outbound.rs        出站 HTTP 安全边界(私网/DNS rebinding/重定向/大小超时)
+├── src/proxy.rs           反代(app 型)/tool/<id>;HTML 响应自动注入 __BASE__;static 托管;link 302;WS 升级
+├── src/logger.rs          stdout/stderr → data/logs/<id>.log(按天滚动)+ 内存 200 行
+├── src/routes.rs          路由按域注册与匹配(顺序敏感,module 开关过滤)
+├── src/deploy.rs / git.rs / toolbackup.rs / backup.rs / webdav.rs  事务部署、导入、备份恢复与云同步
+├── src/ai/ + src/mcp.rs   AI 工具(11 个)、令牌/权限策略、MCP Streamable HTTP 双时代协议
+├── src/capabilities/      能力运行时(storage/browser)、授权/审计/broker
+├── src/worker.rs + src/bin/tc-browser-worker.rs  受控 headless Chromium worker(CDP + 出站代理)
+└── src/config.rs          常量与运行目录(TOOLS_DIR/DATA_DIR/PORT 等环境变量)
 public/js/                 前端六文件:api(请求)/ui(基础)/cards(渲染)/detail(详情)/disk(存储)/app(主逻辑)
 ```
 
-- **单容器 + 子进程**:工具全是零依赖 Node,一个运行时全装下;不搞每工具一容器
-- **依赖单向**:`server.mjs → lib/*`,模块间不绕环(lifecycle 不依赖 registry,避免循环);新能力以新模块接入
+- **单容器 + 子进程**:平台为 Rust 单二进制,工具子进程沿用各自运行时(镜像保留 Node/Python3);不搞每工具一容器
+- **依赖单向**:`src/main.rs → src/routes.rs → 业务模块`,模块间不绕环(lifecycle 不依赖 registry,避免循环);新能力以新模块接入
 - **GET /api/tools 访问即重扫**:放目录+tool.json → 刷新页面即出现并自动启动(manager.sync 增量:新增启动、删除停止)
 - **状态持久化独立**:removed/paused 是"标记",与注册表 Map(纯配置)分离;重启不丢
 - 完整设计(目录结构 / tool.json 规范 / Docker 化 / 安全):见 [`DESIGN.md`](DESIGN.md);接入操作见 [`docs/使用指南.md`](docs/使用指南.md)
@@ -55,7 +59,7 @@ public/js/                 前端六文件:api(请求)/ui(基础)/cards(渲染)/
 
 - 问题:旧代码各自抓取 URL,只做字符串判断,可被内网地址、DNS 重绑定、302 跳私网或 HTTPS→HTTP 降级绕过
 - 根因:出站校验分散在各模块,没有统一的 DNS 全量校验与连接固定 IP 边界
-- 解决:零依赖 `lib/core/outbound-http.js` 统一处理私网/保留地址拦截、DNS all 解析校验、固定 IP、逐跳重定向、超时/大小上限与代理证书校验;`/api/favicon` 加密码门
+- 解决:`src/outbound.rs` 统一处理私网/保留地址拦截、DNS all 解析校验、固定 IP、逐跳重定向、超时/大小上限与代理证书校验;`/api/favicon` 加密码门
 - 预防:任何服务端出站请求(含 Git/WebDAV 扩展)必须复用 `outbound-http.js`,禁止裸 fetch 抓用户 URL
 
 ## 问题:为什么单容器 + 子进程,而非"每工具一容器"?
@@ -100,7 +104,7 @@ public/js/                 前端六文件:api(请求)/ui(基础)/cards(渲染)/
 
 - 问题:曾出现"进程在跑但卡片显示 stopped"——状态存在旧 spec 对象上,`scanTools()` 重建后丢失
 - 根因:配置(注册表)与运行时状态(进程/健康/退避)生命周期不同
-- 解决:`lib/manager.js` 用内部 `run Map` 存状态,`ToolSpec` 只当纯配置;重扫/重建不影响运行
+- 解决:`src/manager.rs` 用内部 `RUNS` 存状态,`ToolSpec` 只当纯配置;重扫/重建不影响运行
 - 预防:任何"配置即状态"的写法都要拆开
 
 ## 问题:删除运行中的工具为什么报 EBUSY?
@@ -135,7 +139,7 @@ public/js/                 前端六文件:api(请求)/ui(基础)/cards(渲染)/
 
 - 问题:registry.js 里塞了扫描/校验/CRUD + removedSet/pausedSet 持久化,327 行;且 restoreTool 内部调 scanTools 造成模块内隐式耦合
 - 根因:配置与状态混在一个模块,状态改动(暂停/解除)会牵连扫描逻辑
-- 解决:新建 `lib/core/lifecycle.js` 只管理两个持久化 Set(不依赖 registry,单向依赖);`restoreTool` 只清标记,**扫描由调用方负责**(routes/disk-ops 补 `scanTools()`)
+- 解决:新建 `src/lifecycle.rs` 只管理两个持久化集合(不依赖 registry,单向依赖);`restore_tool` 只清标记,**扫描由调用方负责**(routes/disk 补 `scan_tools()`)
 - 预防:状态类逻辑独立成模块,模块间依赖保持单向
 
 ## 问题:Windows 下 npm test 为什么偶发 DLL 初始化失败?
@@ -171,7 +175,7 @@ public/js/                 前端六文件:api(请求)/ui(基础)/cards(渲染)/
 
 | 场景 | 动作 |
 |---|---|
-| 改了业务逻辑 | 改 `lib/` 对应模块;更新本文件/DEVELOPMENT 相关说明 |
+| 改了业务逻辑 | 改 `src/` 对应模块;更新本文件/DEVELOPMENT 相关说明 |
 | 踩坑并解决 | 本文件「关键决策与方案」一坑一篇 → 收尾提炼进 knowledge-base |
 | 改了前端 | `public/index.html`(前端免重启,刷新即生效) |
 | 发版 | README(如有变更)+ CHANGELOG 加版本节 |

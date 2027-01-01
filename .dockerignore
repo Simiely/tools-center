@@ -3,6 +3,7 @@
 docs/*
 !docs/AI接口.md
 templates/
+target/
 node_modules/
 tools/
 data/

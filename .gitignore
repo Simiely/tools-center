@@ -16,6 +16,9 @@ tools/*/wb-history.json
 tools/*/wb-last-data.json
 tools/*/data/
 
+# ===== Rust 构建产物 =====
+target/
+
 # ===== 系统 =====
 .DS_Store
 Thumbs.db

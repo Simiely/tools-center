@@ -4,7 +4,7 @@ services:
     # 标签固定为 :main（随 main 分支更新）。
     image: ghcr.io/simiely/tools-center:main
     container_name: tools-center
-    # Dockerfile 默认用非 root 用户 node，但 SQLite/挂载卷权限在 host mount 下
+    # Dockerfile 默认用非 root 用户 node（仅系统账号名，平台本体为 Rust 二进制），但挂载卷权限在 host mount 下
     # 可能报权限问题。家庭内网部署用 root 运行最简单可靠。
     user: root
     ports:
@@ -48,7 +48,7 @@ services:
     # Dpanel "更新" = restart，不加 pull_policy 不拉新镜像
     pull_policy: always
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/api/tools').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      test: ["CMD", "/usr/local/bin/tools-center", "--health"]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -77,7 +77,7 @@ services:
     restart: unless-stopped
     pull_policy: always
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8201/health').then(r=>r.json()).then(j=>process.exit(j.connected?0:1)).catch(()=>process.exit(1))"]
+      test: ["CMD", "/usr/local/bin/tc-browser-worker", "--health"]
       interval: 30s
       timeout: 5s
       retries: 3

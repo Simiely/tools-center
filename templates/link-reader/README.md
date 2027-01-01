@@ -7,8 +7,8 @@
 1. 平台已开启 `allowPublicInternet: true`（在 `data/browser-policy.json` 设置，热生效）且 `browser-worker` 已升级到支持本地出站代理的版本。
 2. 用管理员 AI 接口或平台 MCP `deploy_tool` 部署：
    - `id: "link-reader"`、`type: "app"`、`name: "链接深读"`、`capabilities: ["browser:read"]`
-   - `files`：本目录的 `server.mjs`（部署到 `/app/tools/link-reader/server.mjs` 后，相对导入 `../../lib/core/outbound-http.js` 正好指向 `/app/lib/core/outbound-http.js`）
-3. `deploy_tool` 返回后拿到该工具的 `revision`，由管理员在 `lib/capabilities/grants.js`（容器内路径 `/app/lib/capabilities/grants.js`，不在 `lib/core/` 下）执行 `grantScope("link-reader", "browser:read", revision, { by: "admin" })`（或走管理员 `POST /api/admin/capability-grants`），再通过 `restart_tool` 重启 `link-reader`，让子进程拿到含 `browser:read` 的 `CAP_TOKEN`。
+   - `files`：本目录的 `server.mjs`。该文件为单文件自包含实现（私网 IP 判断内联，不依赖平台内部 `lib/` 目录），可独立部署到 `/app/tools/link-reader/server.mjs`
+3. `deploy_tool` 返回后拿到该工具的 `revision`，由管理员调用 `POST /api/admin/capability-grants`（请求头 `X-Admin-Pass`，JSON 体 `{"toolId":"link-reader","scope":"browser:read","revision":"<可选，传入时须与当前一致>"}`）完成按 revision 绑定授权，再通过 `restart_tool` 重启 `link-reader`，让子进程拿到含 `browser:read` 的 `CAP_TOKEN`。
 
 ## HTTP 接口（供 service-hub REST 调用）
 

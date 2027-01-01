@@ -1,0 +1,204 @@
+[
+  {
+    "name": "get_guide",
+    "description": "读取 tools-center AI 接入规范：端点/鉴权/网络地址、static 与 app 的目录约定、文件写法、完整示例。首次接入或不确定字段时先调用。",
+    "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+    "annotations": { "title": "接入规范", "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false }
+  },
+  {
+    "name": "list_tools",
+    "description": "列出平台上已有的工具（id/名称/类型/状态/浏览器访问 URL）；若工具声明了 ai.read 只读数据源，会附带 dataSources（id/title/description/format），非法声明附带 aiError；同时返回平台能力可用状态 platformCapabilities。",
+    "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+    "annotations": { "title": "列出工具", "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false }
+  },
+  {
+    "name": "capture_platform_page",
+    "description": "用平台受控 headless 浏览器对平台自身页面截图（只读通道：仅允许平台 origin，如 /、/tool/<id>/；不执行任意 JS、不访问外部站点、不接受 file/javascript URL）。需平台已启用 browser worker；返回截图 URL（/api/captures/platform/...）与尺寸/标题/实际 origin。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "url": { "type": "string", "description": "要截图的平台页面 URL（必须属于平台自身 origin：PUBLIC_BASE_URL 或 127.0.0.1/localhost:<PORT>）" },
+        "fullPage": { "type": "boolean", "description": "可选：是否截整页（默认只截视口）" }
+      },
+      "required": ["url"],
+      "additionalProperties": false
+    },
+    "annotations": { "title": "平台页面截图", "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false }
+  },
+  {
+    "name": "get_capability_catalog",
+    "description": "读取统一能力目录：平台能力（storage、browser:read / browser:interact 及可用状态）与已部署 app 工具通过 ai.read 暴露的只读数据源。目录自动发现新工具；不暴露内部路径/端口/令牌。browser 需工具声明并由管理员按 revision 授权，声明不等于授权。",
+    "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+    "annotations": { "title": "能力目录", "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false }
+  },
+  {
+    "name": "deploy_tool",
+    "description": "创建（或 overwrite:true 覆盖）一个工具。展示类网页用 type=static（纯静态或前端交互，零进程零端口）；需要后端/持久化/定时/能力调用才用 type=app（node 入口 server.mjs，自动分配端口）；外部链接用 type=link。app 型可选传 capabilities 声明平台能力需求（storage / browser:read / browser:interact；browser 需管理员另授权），可选传 ai 声明 AI 只读数据源（v1：ai.version=1 + ai.read 数组，每个数据源含 id/title/path/format）。返回可直接给用户在浏览器打开的 URL。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "工具 id，仅 [a-z0-9-]" },
+        "type": { "type": "string", "enum": ["static", "app", "link"], "description": "工具类型" },
+        "name": { "type": "string", "description": "显示名称（留空用 id）" },
+        "desc": { "type": "string", "description": "一句话描述" },
+        "icon": { "type": "string", "description": "emoji 图标，如 🌐" },
+        "group": { "type": "string", "description": "分组名，默认 工具" },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "path": { "type": "string", "description": "相对路径（static 相对站点根，如 index.html / assets/app.js；app 相对工具根，如 server.mjs）" },
+              "content": { "type": "string", "description": "文件内容（encoding=utf8 时为文本；base64 时为 base64）" },
+              "encoding": { "type": "string", "enum": ["utf8", "base64"], "default": "utf8" }
+            },
+            "required": ["path", "content"],
+            "additionalProperties": false
+          },
+          "description": "static/app 必填；static 必须含 index.html，app 必须含入口文件（默认 server.mjs）"
+        },
+        "entry": { "type": "string", "description": "app 入口文件，默认 server.mjs" },
+        "health": { "type": "string", "description": "app 健康检查路径，默认 /health" },
+        "url": { "type": "string", "description": "link 型目标地址 http(s)://" },
+        "overwrite": { "type": "boolean", "description": "覆盖已存在的工具（覆盖前自动快照旧程序文件，数据文件保留）" },
+        "expectedRevision": { "type": "string", "description": "覆盖已有工具时必填（author 令牌强制执行）：list_tools 返回的当前 revision；版本不一致返回 409 revision_conflict" },
+        "requestId": { "type": "string", "description": "可选：本次写请求的唯一标识；相同令牌+工具+requestId 重复提交会返回首次结果，避免网络重试重复执行" },
+        "capabilities": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["storage", "browser:read", "browser:interact"] },
+          "description": "可选（仅 app）：声明需要的平台能力：storage / browser:read / browser:interact。声明只是需求，browser 两档须管理员按工具 revision 显式授权后才生效；static/link 不允许声明。"
+        },
+        "ai": {
+          "type": "object",
+          "description": "可选：声明 AI 可只读访问的数据源（仅 app 型工具，v1 固定 version:1）。每个数据源只允许站内路径，平台只向 127.0.0.1:<工具端口> 发 GET。",
+          "properties": {
+            "version": { "type": "integer", "enum": [1], "description": "契约版本，v1 固定为 1" },
+            "read": {
+              "type": "array",
+              "description": "只读数据源列表（最多 20 个）",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": { "type": "string", "description": "数据源 id（[a-z0-9-]），工具内唯一" },
+                  "title": { "type": "string", "description": "数据源显示名称（最多 80 字）" },
+                  "description": { "type": "string", "description": "数据源说明（可选，最多 240 字）" },
+                  "path": { "type": "string", "description": "站内只读路径，以 / 开头，如 /api/metrics；拒绝 ..、?、#、协议/主机/端口" },
+                  "format": { "type": "string", "enum": ["json", "text", "markdown"], "description": "返回格式" }
+                },
+                "required": ["id", "title", "path", "format"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": ["version", "read"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["id", "type"],
+      "additionalProperties": false
+    },
+    "annotations": { "title": "部署工具", "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false }
+  },
+  {
+    "name": "update_tool_files",
+    "description": "增量更新工具文件：put 写入/覆盖，remove 删除。static 即时生效；app 自动重启并等待健康检查。不能改 tool.json/manifest.json。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "put": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "path": { "type": "string", "description": "相对路径（static 相对站点根，如 index.html / assets/app.js；app 相对工具根，如 server.mjs）" },
+              "content": { "type": "string", "description": "文件内容（encoding=utf8 时为文本；base64 时为 base64）" },
+              "encoding": { "type": "string", "enum": ["utf8", "base64"], "default": "utf8" }
+            },
+            "required": ["path", "content"],
+            "additionalProperties": false
+          },
+          "description": "要写入/覆盖的文件"
+        },
+        "remove": { "type": "array", "items": { "type": "string" }, "description": "要删除的相对路径" },
+        "expectedRevision": { "type": "string", "description": "建议/author 令牌必填：list_tools 返回的当前 revision；版本不一致返回 409 revision_conflict" },
+        "requestId": { "type": "string", "description": "可选：本次写请求的唯一标识；重复提交返回首次结果" }
+      },
+      "required": ["id"],
+      "additionalProperties": false
+    },
+    "annotations": { "title": "更新工具文件", "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false }
+  },
+  {
+    "name": "read_tool_file",
+    "description": "读取工具文件内容（static 读站点文件；app 读工具目录文件）。用于迭代修改前确认现状。只读令牌不能读取 manifest.json / tool.json / .env / data 目录。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "path": { "type": "string", "description": "相对路径（static 相对站点根；app 相对工具根）" }
+      },
+      "required": ["id", "path"],
+      "additionalProperties": false
+    },
+    "annotations": { "title": "读取工具文件", "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false }
+  },
+  {
+    "name": "read_tool_data",
+    "description": "读取某工具声明好的只读业务数据源（tool + source 取自 list_tools 返回的 dataSources）。平台只对工具本机端口发起 GET，返回 { tool, source, title, format, data|text, fetchedAt }；不会访问任意 URL/路径，也不转发调用方令牌。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "tool": { "type": "string", "description": "工具 id（见 list_tools）" },
+        "source": { "type": "string", "description": "数据源 id（见 list_tools 中该工具的 dataSources）" }
+      },
+      "required": ["tool", "source"],
+      "additionalProperties": false
+    },
+    "annotations": { "title": "读取工具数据", "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false }
+  },
+  {
+    "name": "get_logs",
+    "description": "读取 app 型工具的最近日志（排查启动失败/报错用）。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "lines": { "type": "integer", "minimum": 1, "maximum": 500, "description": "返回最近 N 行，默认 100" }
+      },
+      "required": ["id"],
+      "additionalProperties": false
+    },
+    "annotations": { "title": "读取日志", "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false }
+  },
+  {
+    "name": "restart_tool",
+    "description": "重启 app 型工具，并等待健康检查结果。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "requestId": { "type": "string", "description": "可选：本次写请求的唯一标识；重复提交返回首次结果" }
+      },
+      "required": ["id"],
+      "additionalProperties": false
+    },
+    "annotations": { "title": "重启工具", "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false }
+  },
+  {
+    "name": "delete_tool",
+    "description": "删除（注销）一个工具。破坏性操作：必须显式传 confirm:true。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "confirm": { "type": "boolean", "description": "必须为 true 才会执行删除" },
+        "expectedRevision": { "type": "string", "description": "可选（建议提供）：list_tools 返回的当前 revision；版本不一致返回 409 revision_conflict" },
+        "requestId": { "type": "string", "description": "可选：本次写请求的唯一标识；重复提交返回首次结果" }
+      },
+      "required": ["id", "confirm"],
+      "additionalProperties": false
+    },
+    "annotations": { "title": "删除工具", "readOnlyHint": false, "destructiveHint": true, "idempotentHint": true, "openWorldHint": false }
+  }
+]

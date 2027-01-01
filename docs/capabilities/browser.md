@@ -1,7 +1,7 @@
 # 能力模块 · browser（受控浏览器，v0.19.0）
 
 > 平台通过「工具声明 → 管理员授权 → 运行时令牌 → 平台 broker → 独立 headless worker」五层边界提供浏览器能力。
-> 工具永远不直接接触 worker 地址、worker 令牌或 CDP；旧 `lib/capabilities/browser/`（Edge/headless daemon、任意 `eval`/`cmd`）已不注册、不向工具暴露，仅保留历史代码参考。
+> 工具永远不直接接触 worker 地址、worker 令牌或 CDP；平台后端（Rust）只暴露受控动作，不提供任意 `eval`/`cmd`；旧 JS 能力模块已随迁移删除。
 
 ## 能力档位（scope）
 
@@ -54,7 +54,7 @@ headless Chromium（每页独立 browserContext，临时 profile）
 `data/browser-policy.json` 每次读取都实时生效（改文件即热生效，无需重启平台）。默认 `false` 时保持严格的 `allowedOrigins` 白名单模式。设为 `true` 后：
 
 - **筛选维度只有一层：目标 IP 是否公网**。公网 `http`/`https` 不要求命中 `allowedOrigins`；`localhost`/`*.localhost`、userinfo、非 http(s) 协议、字面私网/环回/链路本地/CGNAT/组播/保留 IP 一律拒绝，域名连接的真实目标 IP 也必须是公网（`allowedOrigins` 在此模式下不再放宽内网）。若需要精确放行特定内网站点，关闭 `allowPublicInternet` 回到默认白名单模式即可。
-- **域名解析与 DNS 重绑定防护**：broker/worker 只做第一层预检，真正连 IP 由 worker 内嵌的本地出站代理（`browser-worker/egress-proxy.mjs`，只监听 `127.0.0.1` 随机端口）负责：对每次主文档/重定向/子资源请求或 CONNECT 隧道调用 `lib/core/outbound-http.js` 的 `resolveOutbound` 做全量 DNS 答案校验（任一答案私网即拒），并用已验证的那个 IP 直接建 TCP 连接（固定 IP，不再二次解析域名）。
+- **域名解析与 DNS 重绑定防护**：broker/worker 只做第一层预检，真正连 IP 由 worker 内嵌的本地出站代理（Rust 实现 `src/worker.rs` 的 egress proxy，只监听 `127.0.0.1` 随机端口）负责：对每次主文档/重定向/子资源请求或 CONNECT 隧道复用 `src/outbound.rs` 的私网校验（`is_private_ip`，含全量 DNS 答案校验，任一答案私网即拒），并用已验证的那个 IP 直接建 TCP 连接（固定 IP，不再二次解析域名）。
 - **按浏览器上下文隔离代理**：仅公网模式页面的 `browserContext` 传 `proxyServer` 和 `proxyBypassList: "<-loopback>"`；普通白名单页面与平台内置截图页面不挂代理、不受影响；公网代理未就绪时公网模式拒绝开页（fail-closed）。
 - **禁止绕过 HTTP 代理的通道**：Chromium 启动参数禁用 QUIC（`--disable-quic`）与 WebRTC 非代理 UDP（`--force-webrtc-ip-handling-policy=disable_non_proxied_udp`）。
 - **平台截图永不放宽**：`subject === "platform"`（`capture_platform_page` / `platformScreenshot`）强制 `allowPublicInternet: false`，只能访问平台自身 origin。
@@ -65,7 +65,7 @@ headless Chromium（每页独立 browserContext，临时 profile）
 
 ### 官方模板：link-reader（公网链接深读）
 
-`templates/link-reader/` 提供开箱即用的 `app` 型只读工具（只申请 `browser:read`），暴露 `GET /read?url=...`，供外部 AI / DSH 通过 `service-hub` REST 读取公网网页正文。v0.20.2 起目标策略拒绝返回 HTTP `400`（`code: origin_denied`），避免 `service-hub` 把 401/403 统一包装成「请重发密令」；真正缺 `browser:read` 授权的 `scope_denied` 仍为 403。部署、授权路径（`/app/lib/capabilities/grants.js`）与 `service-hub` 配置见 [`templates/link-reader/README.md`](../../templates/link-reader/README.md)。
+`templates/link-reader/` 提供开箱即用的 `app` 型只读工具（只申请 `browser:read`），暴露 `GET /read?url=...`，供外部 AI / DSH 通过 `service-hub` REST 读取公网网页正文。v0.20.2 起目标策略拒绝返回 HTTP `400`（`code: origin_denied`），避免 `service-hub` 把 401/403 统一包装成「请重发密令」；真正缺 `browser:read` 授权的 `scope_denied` 仍为 403。部署、授权路径（管理员 `POST /api/admin/capability-grants`，见下节）与 `service-hub` 配置见 [`templates/link-reader/README.md`](../../templates/link-reader/README.md)。
 
 ## 管理员授权（按 revision 绑定）
 
@@ -88,24 +88,41 @@ curl -s -X POST http://192.168.2.1:2626/api/admin/capability-grants/revoke \
 - 代码更新导致工具 revision 变化后旧授权自动失效；授权/撤销会撤销旧令牌，运行中的工具会被重启以领取新 scope。
 - AI 令牌无权调用授权接口，`deploy_tool` 只能声明需求不能自我授权。
 
-## 工具内使用（SDK）
+## 工具内使用（自包含调用 broker）
+
+平台后端为 Rust，**新工具不要相对导入平台内部目录**（`../../lib/sdk.js` 等）：工具应自包含地读取 `CAP_BROKER_URL` + `CAP_TOKEN`，直接调用 broker HTTP 接口（镜像内 `/app/lib/sdk.js` 仅为已部署旧工具的过渡兼容文件，旧工具全部迁移后移除）：
 
 ```js
-import { capBrowser } from "../../lib/sdk.js";
+async function browserAction(action, params = {}) {
+  const base = String(process.env.CAP_BROKER_URL || "").replace(/\/+$/, "");
+  const token = String(process.env.CAP_TOKEN || "");
+  if (!base || !token) throw new Error("能力运行时未注入（缺少 CAP_BROKER_URL / CAP_TOKEN）");
+  const r = await fetch(base + "/browser/action", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ action, ...params }),
+    signal: AbortSignal.timeout(45000),
+  });
+  const j = await r.json().catch(() => null);
+  if (!r.ok || !j || !j.ok) {
+    throw Object.assign(new Error((j && j.error) || `能力调用失败（HTTP ${r.status}）`), { code: (j && j.code) || "", status: r.status });
+  }
+  return j.result;
+}
 
-const b = await capBrowser();
-const page = await b.open("http://192.168.2.1:2626/");   // 需 browser:read
-const text = await b.text(page.pageId);                   // { text, truncated, url, origin }
-const shot = await b.screenshot({ pageId: page.pageId, fullPage: true }); // { capture }
-await b.close(page.pageId);                               // 需 browser:read
+const page = await browserAction("open", { url: "http://192.168.2.1:2626/" });      // 需 browser:read
+const text = await browserAction("text", { pageId: page.pageId });                   // { text, truncated, url, origin }
+const shot = await browserAction("screenshot", { pageId: page.pageId, fullPage: true }); // { capture }
+await browserAction("close", { pageId: page.pageId });                               // 需 browser:read
 // 仅 browser:interact 可用：
-await b.click(page.pageId, "#submit");
-await b.fill(page.pageId, "#name", "abc");
-await b.press(page.pageId, "Enter");
-await b.scroll(page.pageId, { y: 600 });
+await browserAction("click", { pageId: page.pageId, selector: "#submit" });
+await browserAction("fill", { pageId: page.pageId, selector: "#name", text: "abc" });
+await browserAction("press", { pageId: page.pageId, key: "Enter" });
+await browserAction("scroll", { pageId: page.pageId, y: 600 });
 ```
 
-- 直接按 URL 截图：`b.screenshot({ url: "http://..." })`（平台与 worker 仍校验 origin 白名单）。
+- 旧工具若仍在使用 `/app/lib/sdk.js`（过渡兼容层），`capBrowser()` 返回同样动作的句柄：`open/screenshot/title/text/close/click/fill/press/scroll`，内部只是对 `POST {CAP_BROKER_URL}/browser/action` 的薄封装。
+- 直接按 URL 截图：`browserAction("screenshot", { url: "http://..." })`（平台与 worker 仍校验 origin 白名单）。
 - 返回 `capture`：`{ url, urlPath, path, bytes, width, height, title, origin }`；截图落盘 `data/captures/<subject>/`，经 `GET /api/captures/<subject>/<file>.png` 读取。
 - 不再提供 `status()` / `tabs()` / `eval()` / `cmd()` / `newtab()`。
 

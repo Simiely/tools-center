@@ -127,11 +127,12 @@ docker compose up -d
 ```bash
 git clone https://github.com/Simiely/tools-center.git
 cd tools-center
-node server.mjs 8080
+cargo build --release --locked --bins
+./target/release/tools-center 8080
 # 访问：http://127.0.0.1:8080
 ```
 
-无依赖、无构建步骤。`tools/` 与 `data/` 首次启动自动创建。
+需 Rust 工具链(stable)构建一次,产物为单二进制。`tools/` 与 `data/` 首次启动自动创建。
 
 ## 3. 添加/管理工具
 

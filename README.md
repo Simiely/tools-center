@@ -17,13 +17,13 @@
 - **三种添加方式**:网页表单 / zip 上传(自动解压+炸弹防护) / Git 仓库导入;添加防重复提交
 - **数据安全**:内置本地备份 + WebDAV 云同步;管理员密码可选(空 = 无密码;**设置后所有管理/备份/日志/控制接口统一校验**,前端密码仅内存缓存不落盘)
 - **首页拖拽排序**:分组/卡片随意拖(组间排序、组内排序、跨组拖=改分组),FLIP 平滑动画 + 卡片跟手,顺序自动保存到 `data/ui-order.json`,刷新保持
-- **轻量到底**:Node 零依赖内核、核心单容器（可选 `browser-worker` 受控浏览器 sidecar）、低资源占用;本机/Docker/NAS 三模式
+- **轻量到底**:全 Rust 内核（主服务 + `tc-browser-worker` 均为 Rust 二进制，无平台侧 Node 运行时）、核心单容器（可选 `browser-worker` 受控浏览器 sidecar）、低资源占用;本机/Docker/NAS 三模式
 
 ## 快速开始
 
 ```bash
 # 开发环境
-node server.mjs                # http://127.0.0.1:8080
+cargo run --bin tools-center  # http://127.0.0.1:8080
 
 # Docker
 docker compose up -d           # http://localhost:2626
@@ -80,10 +80,10 @@ docker compose up -d           # http://localhost:2626
 ## 测试
 
 ```bash
-npm test          # 单元/端到端测试(node:test,零依赖,195 用例)
-npm run check     # 全模块语法检查
+cargo test --locked --all-targets   # 核心逻辑单元测试
+cargo check --all-targets           # 全工程编译检查
 ```
 
 ## 技术栈
 
-Node.js 22+ 零依赖 · 单文件门户 UI · Docker Compose · GitHub Actions(自动构建+lint)
+Rust(单 crate 双 bin:tools-center + tc-browser-worker) · 原生 HTML/CSS/JS 门户 UI · Docker Compose · GitHub Actions(自动构建+cargo test)

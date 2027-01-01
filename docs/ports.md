@@ -115,8 +115,8 @@
 
 | 关注点 | 文件 | 说明 |
 |---|---|---|
-| 端口段常量 | `lib/core/config.js` | `TOOL_PORT_MIN` / `TOOL_PORT_MAX` / `CAP_PORT_MIN` / `CAP_PORT_MAX` |
-| 端口冲突检测 | `lib/core/registry.js` → `scanTools()` | 同段内重复 → 标记 invalid |
-| 端口范围校验 | `lib/core/registry.js` → `validate()` | 不在段内 → 报错 |
-| 自动分配空闲端口 | `lib/core/registry.js` → `createTool()` | 取段内最小空闲 |
-| 健康探测 | `lib/core/manager.js` → `healthCheck()` | `GET http://127.0.0.1:<port><health>` |
+| 端口段常量 | `src/config.rs` | `TOOL_PORT_MIN` / `TOOL_PORT_MAX` / `CAP_PORT_MIN` / `CAP_PORT_MAX` |
+| 端口冲突检测 | `src/registry.rs` → `scan_tools()` | 同段内重复 → 标记 invalid |
+| 端口范围校验 | `src/registry.rs` → `validate()` | 不在段内 → 报错 |
+| 自动分配空闲端口 | `src/registry.rs` → `create_tool()` | 取段内最小空闲 |
+| 健康探测 | `src/manager.rs` → `probe_health()` | `GET http://127.0.0.1:<port><health>` |

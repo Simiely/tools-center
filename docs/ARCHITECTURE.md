@@ -1,5 +1,7 @@
 # Tools Center 架构文档
 
+> **Rust 迁移说明（v0.20.3+）**：平台后端（主服务 + browser-worker）已整体迁移为 Rust 单 crate 双 bin 工程（`src/main.rs` + `src/bin/tc-browser-worker.rs` + `src/*.rs` 模块）。下文为内核设计梳理，带有 `server.mjs` / `lib/**/*.js` 字样的条目表示**历史 JS 实现**，对应 Rust 模块请以 `DEVELOPMENT.md` 与 `rules/技术栈.md` 的模块表为准；磁盘数据格式、API 字段与协议保持兼容。Node 仅作为被托管工具的运行时保留。
+
 当前实现的结构化梳理（基于 v0.8.x 内核）。本文档聚焦**代码主线**：主逻辑四条链路 + 支线五个辅助面 + 数据流 + 模块职责表。
 
 ---

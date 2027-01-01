@@ -1,5 +1,7 @@
 # Tools Center 安全边界
 
+> **Rust 迁移说明（v0.20.3+）**：后端已整体迁移为 Rust，下文出现的 `lib/**/*.js`、`server.mjs`、`browser-worker/*.mjs` 为历史 JS 实现路径，对应逻辑现位于 `src/`（如 `src/outbound.rs`、`src/manager.rs`、`src/worker.rs`、`src/capabilities/`），安全模型与边界保持不变。
+
 本文档说明平台的**信任模型**与**权限边界**：平台能扫描什么、工具进程能访问什么、root 运行的取舍，以及未来的隔离方向。
 
 ---

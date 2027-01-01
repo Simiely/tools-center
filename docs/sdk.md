@@ -1,20 +1,40 @@
-# 工具 SDK 文档（lib/sdk.js，v0.19.0）
+# 工具能力接入文档（过渡兼容期，v0.20.3）
 
-平台提供给 app 工具的轻量能力客户端。工具进程启动时由平台注入 `CAP_BROKER_URL` 与一次性 `CAP_TOKEN`，SDK 统一经平台运行时 broker 调用能力；**不再直连浏览器端口或 CDP**。
+平台后端已迁移为 Rust，**不再随平台提供供新工具相对导入的 JS SDK 目录**。工具进程启动时由平台注入 `CAP_BROKER_URL` 与一次性 `CAP_TOKEN`，工具应自包含地直接调用平台运行时 broker 的 HTTP 接口（或把调用代码随工具仓库一起打包）；**不再直连浏览器端口或 CDP**。
 
-> `static` / `link` 工具不注入任何能力环境变量；在平台外独立运行时这些函数会抛错（没有本地 8129/ensure 降级）。
+> **过渡兼容层**：为兼容 NAS 上已部署的旧 JS 工具，镜像内暂时保留 `/app/lib/sdk.js`（旧版 `capCatalog/capReadData/capBrowser/capStorageDir` 客户端）与 `/app/lib/core/outbound-http.js`（仅 `isPrivateIp`），本地开发时解析到仓库根 `lib/`。**新工具不要相对导入 `../../lib/...`**，该目录将在旧工具全部迁移到 Rust 后移除（Rust 工具 SDK crate 由后续阶段提供）。
+>
+> `static` / `link` 工具不注入任何能力环境变量；在平台外独立运行时能力调用会失败（没有本地降级）。
 
-## 快速开始
+## 快速开始（自包含，不依赖平台目录）
 
 ```js
-// 工具入口 server.mjs（位于 platforms root 的 tools/<id>/ 下，按实际相对路径 import）
-import { capStorageDir, capCatalog, capReadData, capBrowser } from "../../lib/sdk.js";
+// 工具入口 server.mjs：只读平台注入的环境变量，直接调 broker HTTP 接口
+const BASE = String(process.env.CAP_BROKER_URL || "").replace(/\/+$/, "");
+const TOKEN = String(process.env.CAP_TOKEN || "");
+const dir = process.env.CAP_STORAGE_DIR || null; // storage 声明时：工具专属数据目录；否则 null
 
-const dir = capStorageDir();            // storage 声明时：工具专属数据目录；否则 null
-const catalog = await capCatalog();     // 统一能力目录（平台能力 + 其他工具只读数据源）
-const metrics = await capReadData("nas-performance", "metrics"); // 读取已部署工具 ai.read 数据源
-const browser = await capBrowser();     // 受控浏览器句柄（需管理员授权 browser:read / browser:interact）
+async function brokerCall(path, { method = "POST", body } = {}) {
+  if (!BASE || !TOKEN) throw new Error("能力运行时未注入（缺少 CAP_BROKER_URL / CAP_TOKEN）");
+  const r = await fetch(BASE + path, {
+    method,
+    headers: { Authorization: `Bearer ${TOKEN}`, ...(body !== undefined ? { "Content-Type": "application/json" } : {}) },
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    signal: AbortSignal.timeout(30000),
+  });
+  const j = await r.json().catch(() => null);
+  if (!r.ok || !j || !j.ok) {
+    throw Object.assign(new Error((j && j.error) || `能力调用失败（HTTP ${r.status}）`), { code: (j && j.code) || "", status: r.status });
+  }
+  return j.result;
+}
+
+const catalog = await brokerCall("/catalog", { method: "GET" });                   // 统一能力目录（平台能力 + 其他工具只读数据源）
+const metrics = await brokerCall("/data/read", { body: { tool: "nas-performance", source: "metrics" } }); // 读取已部署工具 ai.read 数据源
+const page = await brokerCall("/browser/action", { body: { action: "open", url: "https://example.com" } }); // 受控浏览器动作（需管理员授权 browser:read / browser:interact）
 ```
+
+旧工具若仍在使用 `/app/lib/sdk.js`，其 API 与下方语义完全一致（内部同样只是对上述 broker 接口的薄封装）。下文中的 `capCatalog()` / `capReadData(tool, source)` / `capBrowser()` / `capStorageDir()` 为过渡 SDK 的函数名，新工具按上面方式直接调用等价接口即可。
 
 ## API
 
