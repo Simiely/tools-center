@@ -21,8 +21,9 @@ COPY --from=builder /build/target/release/tools-center /usr/local/bin/tools-cent
 COPY public ./public
 # 过渡兼容层：仅旧 JS 工具（NAS 已部署副本）相对导入 ../../lib/sdk.js 与 ../../lib/core/outbound-http.js 时需要，
 # 平台本体为 Rust、不依赖 Node 或本目录；全部工具迁移完成后随 Node 一起移除。
+# lib/package.json 显式声明 "type":"module"，避免依赖 Node 的 .js 语法探测。
 COPY lib ./lib
-RUN test -s ./lib/sdk.js && test -s ./lib/core/outbound-http.js
+RUN test -s ./lib/sdk.js && test -s ./lib/core/outbound-http.js && test -s ./lib/package.json
 # AI 接入规范是 get_guide / MCP resource tc://guide 的运行时依赖，必须随镜像打包。
 # .dockerignore 用 docs/* + !docs/AI接口.md 只放行这一个文件，避免把整个 docs/ 带进镜像。
 COPY docs/AI接口.md ./docs/AI接口.md

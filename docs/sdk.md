@@ -2,7 +2,7 @@
 
 平台后端已迁移为 Rust，**不再随平台提供供新工具相对导入的 JS SDK 目录**。工具进程启动时由平台注入 `CAP_BROKER_URL` 与一次性 `CAP_TOKEN`，工具应自包含地直接调用平台运行时 broker 的 HTTP 接口（或把调用代码随工具仓库一起打包）；**不再直连浏览器端口或 CDP**。
 
-> **过渡兼容层**：为兼容 NAS 上已部署的旧 JS 工具，镜像内暂时保留 `/app/lib/sdk.js`（旧版 `capCatalog/capReadData/capBrowser/capStorageDir` 客户端）与 `/app/lib/core/outbound-http.js`（仅 `isPrivateIp`），本地开发时解析到仓库根 `lib/`。**新工具不要相对导入 `../../lib/...`**，该目录将在旧工具全部迁移到 Rust 后移除（Rust 工具 SDK crate 由后续阶段提供）。
+> **过渡兼容层**：为兼容 NAS 上已部署的旧 JS 工具，镜像内暂时保留 `/app/lib/sdk.js`（旧版 `capCatalog/capReadData/capBrowser/capStorageDir` 客户端）与 `/app/lib/core/outbound-http.js`（仅 `isPrivateIp`），本地开发时解析到仓库根 `lib/`；`lib/package.json` 显式声明 `"type":"module"`，使这些 `.js` 文件的 ESM 格式不依赖 Node 语法探测。**新工具不要相对导入 `../../lib/...`**，该目录将在旧工具全部迁移到 Rust 后移除（Rust 工具 SDK crate 由后续阶段提供）。
 >
 > `static` / `link` 工具不注入任何能力环境变量；在平台外独立运行时能力调用会失败（没有本地降级）。
 

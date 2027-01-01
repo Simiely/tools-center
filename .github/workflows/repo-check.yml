@@ -2,10 +2,10 @@ name: repo-check
 
 on:
   pull_request:
-    paths: ['**/*.rs', 'Cargo.toml', 'Cargo.lock', '**/*.md', 'schema/**', 'tools/**', '.github/workflows/repo-check.yml']
+    paths: ['**/*.rs', 'Cargo.toml', 'Cargo.lock', '**/*.md', 'schema/**', 'templates/**', 'lib/**', 'tools/**', '.github/workflows/repo-check.yml']
   push:
     branches: [main]
-    paths: ['**/*.rs', 'Cargo.toml', 'Cargo.lock', '**/*.md', 'schema/**', 'tools/**', '.github/workflows/repo-check.yml']
+    paths: ['**/*.rs', 'Cargo.toml', 'Cargo.lock', '**/*.md', 'schema/**', 'templates/**', 'lib/**', 'tools/**', '.github/workflows/repo-check.yml']
   workflow_dispatch:
 
 permissions:
@@ -27,3 +27,8 @@ jobs:
         run: python -m pip install "PyYAML>=6.0" "markdown-it-py>=3.0" "jsonschema>=4.20"
       - name: Invariants (link-only)
         run: python tools/repo-kit/check_repo.py --root .
+      - name: Tool boundary self-test
+        run: python tools/repo-kit/check_tool_boundary.py --self-test
+      - name: Tool boundary (templates)
+        # 工具不得相对导入平台内部目录（../../lib 等）；新工具必须自包含。
+        run: python tools/repo-kit/check_tool_boundary.py --root templates --mode templates
