@@ -9,7 +9,7 @@ RUN cargo build --release --locked --bin tools-center
 # ---- 运行阶段 ----
 FROM node:22-bookworm-slim
 
-# 平台本体已是 Rust 静态二进制；Node 仅作为被托管工具(templates/*/server.mjs 等)的运行时保留。
+# 平台本体已是 Rust 静态二进制；Node 仅作为被托管工具（templates/tool-template 与默认创建 app 工具）的运行时保留。
 # zip 解压 + Git 导入支持 + Python3/PyYAML（供 manifest.runtime=python 工具与看板 preflight 门禁使用）
 # 国内网络:apt 源换清华镜像,避免 deb.debian.org 拉取极慢(可选:注释掉即用官方源)
 RUN sed -i 's|deb.debian.org|mirrors.tuna.tsinghua.edu.cn|g; s|security.debian.org|mirrors.tuna.tsinghua.edu.cn|g' /etc/apt/sources.list.d/debian.sources /etc/apt/sources.list 2>/dev/null || true \
@@ -19,11 +19,6 @@ WORKDIR /app
 
 COPY --from=builder /build/target/release/tools-center /usr/local/bin/tools-center
 COPY public ./public
-# 过渡兼容层：仅旧 JS 工具（NAS 已部署副本）相对导入 ../../lib/sdk.js 与 ../../lib/core/outbound-http.js 时需要，
-# 平台本体为 Rust、不依赖 Node 或本目录；全部工具迁移完成后随 Node 一起移除。
-# lib/package.json 显式声明 "type":"module"，避免依赖 Node 的 .js 语法探测。
-COPY lib ./lib
-RUN test -s ./lib/sdk.js && test -s ./lib/core/outbound-http.js && test -s ./lib/package.json
 # AI 接入规范是 get_guide / MCP resource tc://guide 的运行时依赖，必须随镜像打包。
 # .dockerignore 用 docs/* + !docs/AI接口.md 只放行这一个文件，避免把整个 docs/ 带进镜像。
 COPY docs/AI接口.md ./docs/AI接口.md

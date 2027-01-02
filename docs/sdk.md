@@ -1,8 +1,8 @@
-# 工具能力接入文档（过渡兼容期，v0.20.3）
+# 工具能力接入文档（Rust 平台，v0.20.3+）
 
 平台后端已迁移为 Rust，**不再随平台提供供新工具相对导入的 JS SDK 目录**。工具进程启动时由平台注入 `CAP_BROKER_URL` 与一次性 `CAP_TOKEN`，工具应自包含地直接调用平台运行时 broker 的 HTTP 接口（或把调用代码随工具仓库一起打包）；**不再直连浏览器端口或 CDP**。
 
-> **过渡兼容层**：为兼容 NAS 上已部署的旧 JS 工具，镜像内暂时保留 `/app/lib/sdk.js`（旧版 `capCatalog/capReadData/capBrowser/capStorageDir` 客户端）与 `/app/lib/core/outbound-http.js`（仅 `isPrivateIp`），本地开发时解析到仓库根 `lib/`；`lib/package.json` 显式声明 `"type":"module"`，使这些 `.js` 文件的 ESM 格式不依赖 Node 语法探测。**新工具不要相对导入 `../../lib/...`**，该目录将在旧工具全部迁移到 Rust 后移除（Rust 工具 SDK crate 由后续阶段提供）。
+> **兼容层已移除**：线上工具均已完成 Rust/自包含迁移，平台仓库 `lib/` 与镜像内 `/app/lib`（旧 `sdk.js`、`core/outbound-http.js`、`package.json`）已删除；工具不得相对导入 `../../lib/...`。
 >
 > `static` / `link` 工具不注入任何能力环境变量；在平台外独立运行时能力调用会失败（没有本地降级）。
 
@@ -34,7 +34,7 @@ const metrics = await brokerCall("/data/read", { body: { tool: "nas-performance"
 const page = await brokerCall("/browser/action", { body: { action: "open", url: "https://example.com" } }); // 受控浏览器动作（需管理员授权 browser:read / browser:interact）
 ```
 
-旧工具若仍在使用 `/app/lib/sdk.js`，其 API 与下方语义完全一致（内部同样只是对上述 broker 接口的薄封装）。下文中的 `capCatalog()` / `capReadData(tool, source)` / `capBrowser()` / `capStorageDir()` 为过渡 SDK 的函数名，新工具按上面方式直接调用等价接口即可。
+以下 `capCatalog()` / `capReadData(tool, source)` / `capBrowser()` / `capStorageDir()` 仅为旧版过渡 SDK 的函数名，用于对照语义；新工具按上面方式直接调用等价 broker HTTP 接口即可。
 
 ## API
 

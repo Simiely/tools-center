@@ -159,7 +159,7 @@ http.createServer((req, res) => {
 ```
 
 - 平台反代会为 app 的 HTML 响应注入 `window.__BASE__="/tool/<id>"`，页面内请求自己的接口可用 `__BASE__ + "/api/..."`（或相对路径）。
-- app 工具启动时平台注入 `CAP_BROKER_URL` 与一次性 `CAP_TOKEN`（每次进程启动重新签发，停止/更新/授权变化即失效）；`static`/`link` 不注入任何能力环境。平台后端为 Rust，**不再提供需要相对导入的平台 JS SDK 目录**：工具代码必须自包含，直接以 `Authorization: Bearer <CAP_TOKEN>` 调用 broker HTTP 接口——`GET {CAP_BROKER_URL}/catalog`（能力目录）、`POST {CAP_BROKER_URL}/data/read`（`{"tool","source"}` 读只读数据源）、`POST {CAP_BROKER_URL}/browser/action`（`{"action",...}` 受控浏览器动作，需管理员授权）；存储目录直接读 `CAP_STORAGE_DIR`。不要自行打印或持久化令牌。镜像内 `/app/lib/sdk.js` 仅为已部署旧工具的过渡兼容文件，新工具不得依赖。声明 `storage` 时，平台在启动前创建并校验 `CAP_STORAGE_DIR`（目录准备失败则拒绝启动并返回明确错误），工具直接读写即可。
+- app 工具启动时平台注入 `CAP_BROKER_URL` 与一次性 `CAP_TOKEN`（每次进程启动重新签发，停止/更新/授权变化即失效）；`static`/`link` 不注入任何能力环境。平台后端为 Rust，**不再提供需要相对导入的平台 JS SDK 目录**：工具代码必须自包含，直接以 `Authorization: Bearer <CAP_TOKEN>` 调用 broker HTTP 接口——`GET {CAP_BROKER_URL}/catalog`（能力目录）、`POST {CAP_BROKER_URL}/data/read`（`{"tool","source"}` 读只读数据源）、`POST {CAP_BROKER_URL}/browser/action`（`{"action",...}` 受控浏览器动作，需管理员授权）；存储目录直接读 `CAP_STORAGE_DIR`。不要自行打印或持久化令牌。平台镜像不提供 `/app/lib` 或任何平台 JS SDK 兼容层，工具必须自包含。声明 `storage` 时，平台在启动前创建并校验 `CAP_STORAGE_DIR`（目录准备失败则拒绝启动并返回明确错误），工具直接读写即可。
 - `update_tool_files` 更新 app 文件后自动重启并等待健康检查；启动失败用 `get_logs` 看日志修正后 `restart_tool`。
 - **不能**通过 `update_tool_files` 修改 `tool.json` / `manifest.json`（防误删 env/dataFiles）；要改声明请用 `deploy_tool` + `overwrite: true`。
 

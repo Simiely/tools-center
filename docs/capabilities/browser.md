@@ -90,7 +90,7 @@ curl -s -X POST http://192.168.2.1:2626/api/admin/capability-grants/revoke \
 
 ## 工具内使用（自包含调用 broker）
 
-平台后端为 Rust，**新工具不要相对导入平台内部目录**（`../../lib/sdk.js` 等）：工具应自包含地读取 `CAP_BROKER_URL` + `CAP_TOKEN`，直接调用 broker HTTP 接口（镜像内 `/app/lib/sdk.js` 仅为已部署旧工具的过渡兼容文件，旧工具全部迁移后移除）：
+平台后端为 Rust，**工具不要相对导入平台内部目录**（如 `../../lib/sdk.js`，平台镜像已不再提供 `/app/lib` 兼容层）：工具应自包含地读取 `CAP_BROKER_URL` + `CAP_TOKEN`，直接调用 broker HTTP 接口：
 
 ```js
 async function browserAction(action, params = {}) {
@@ -121,7 +121,7 @@ await browserAction("press", { pageId: page.pageId, key: "Enter" });
 await browserAction("scroll", { pageId: page.pageId, y: 600 });
 ```
 
-- 旧工具若仍在使用 `/app/lib/sdk.js`（过渡兼容层），`capBrowser()` 返回同样动作的句柄：`open/screenshot/title/text/close/click/fill/press/scroll`，内部只是对 `POST {CAP_BROKER_URL}/browser/action` 的薄封装。
+- 旧工具的 `/app/lib/sdk.js` 过渡兼容层已随全部工具 Rust 化移除；若旧脚本仍在相对导入 `../../lib/...`，需改为自包含调用 broker HTTP 接口。
 - 直接按 URL 截图：`browserAction("screenshot", { url: "http://..." })`（平台与 worker 仍校验 origin 白名单）。
 - 返回 `capture`：`{ url, urlPath, path, bytes, width, height, title, origin }`；截图落盘 `data/captures/<subject>/`，经 `GET /api/captures/<subject>/<file>.png` 读取。
 - 不再提供 `status()` / `tabs()` / `eval()` / `cmd()` / `newtab()`。
