@@ -4,9 +4,9 @@
   "desc": "一句话说明这个工具做什么",
   "group": "工具",
   "icon": "🔧",
-  "runtime": "node",
+  "runtime": "python",
   "capabilities": ["storage"],
-  "entry": "server.mjs",
+  "entry": "server.py",
   "port": 8150,
   "health": "/health"
 }

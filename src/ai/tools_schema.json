@@ -33,7 +33,7 @@
   },
   {
     "name": "deploy_tool",
-    "description": "创建（或 overwrite:true 覆盖）一个工具。展示类网页用 type=static（纯静态或前端交互，零进程零端口）；需要后端/持久化/定时/能力调用才用 type=app（node 入口 server.mjs，自动分配端口）；外部链接用 type=link。app 型可选传 capabilities 声明平台能力需求（storage / browser:read / browser:interact；browser 需管理员另授权），可选传 ai 声明 AI 只读数据源（v1：ai.version=1 + ai.read 数组，每个数据源含 id/title/path/format）。返回可直接给用户在浏览器打开的 URL。",
+    "description": "创建（或 overwrite:true 覆盖）一个工具。展示类网页用 type=static（纯静态或前端交互，零进程零端口）；需要后端/持久化/定时/能力调用才用 type=app（默认 Python 3 入口 server.py，也支持 runtime=rust 的静态可执行文件，自动分配端口）；外部链接用 type=link。app 型可选传 capabilities 声明平台能力需求（storage / browser:read / browser:interact；browser 需管理员另授权），可选传 ai 声明 AI 只读数据源（v1：ai.version=1 + ai.read 数组，每个数据源含 id/title/path/format）。返回可直接给用户在浏览器打开的 URL。",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -48,16 +48,17 @@
           "items": {
             "type": "object",
             "properties": {
-              "path": { "type": "string", "description": "相对路径（static 相对站点根，如 index.html / assets/app.js；app 相对工具根，如 server.mjs）" },
+              "path": { "type": "string", "description": "相对路径（static 相对站点根，如 index.html / assets/app.js；app 相对工具根，如 server.py）" },
               "content": { "type": "string", "description": "文件内容（encoding=utf8 时为文本；base64 时为 base64）" },
               "encoding": { "type": "string", "enum": ["utf8", "base64"], "default": "utf8" }
             },
             "required": ["path", "content"],
             "additionalProperties": false
           },
-          "description": "static/app 必填；static 必须含 index.html，app 必须含入口文件（默认 server.mjs）"
+          "description": "static/app 必填；static 必须含 index.html，app 必须含入口文件（runtime=python 默认 server.py；runtime=rust 需显式 entry 指向可执行文件）"
         },
-        "entry": { "type": "string", "description": "app 入口文件，默认 server.mjs" },
+        "runtime": { "type": "string", "enum": ["python", "rust"], "default": "python", "description": "app 运行时：python（默认，python3 执行 entry）/ rust（直接执行 entry 可执行文件）" },
+        "entry": { "type": "string", "description": "app 入口文件；runtime=python 默认 server.py，runtime=rust 必填（如 bin/my-tool）" },
         "health": { "type": "string", "description": "app 健康检查路径，默认 /health" },
         "url": { "type": "string", "description": "link 型目标地址 http(s)://" },
         "overwrite": { "type": "boolean", "description": "覆盖已存在的工具（覆盖前自动快照旧程序文件，数据文件保留）" },
@@ -111,7 +112,7 @@
           "items": {
             "type": "object",
             "properties": {
-              "path": { "type": "string", "description": "相对路径（static 相对站点根，如 index.html / assets/app.js；app 相对工具根，如 server.mjs）" },
+              "path": { "type": "string", "description": "相对路径（static 相对站点根，如 index.html / assets/app.js；app 相对工具根，如 server.py）" },
               "content": { "type": "string", "description": "文件内容（encoding=utf8 时为文本；base64 时为 base64）" },
               "encoding": { "type": "string", "enum": ["utf8", "base64"], "default": "utf8" }
             },

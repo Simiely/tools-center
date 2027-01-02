@@ -1,10 +1,10 @@
 # Tools Center 部署指南
 
-本指南覆盖家庭内网场景下的常见部署方式。平台零依赖（仅 Node 22+），可选 Docker / 直接运行 / NAS 套件三种方式。
+本指南覆盖家庭内网场景下的常见部署方式。平台本体是 Rust 单体二进制（无 Node 运行时依赖），可选 Docker / 直接运行 / NAS 套件三种方式。
 
 ## 0. 通用前提
 
-- **Node 22+**（22.22.2 验证通过）
+- **Python 3**（运行 `runtime:python` 的 app 工具与看板 preflight；Docker 镜像已内置 `python3` / `PyYAML`）
 - **平台端口**：2626（容器外/宿主访问端口）
 - **工具端口段**：8100-8199（应用工具监听，由平台反代）
 - **能力端口段**：8200-8299（能力模块内部端口，勿占用）
@@ -16,7 +16,7 @@
 - **方式 A · 本地构建（推荐，不依赖 GitHub 镜像）**：用仓库代码 `docker compose -f docker-compose.local.yml up -d --build` 一条命令完成构建+启动
 - **方式 B · 拉取预构建镜像**：`docker compose up -d`（从 `ghcr.io/simiely/tools-center:main` 拉取，由 GitHub CI 自动构建）
 
-> 方式 A 完全自足：本机/内网构建，不依赖外网拉镜像（构建时基础镜像 `node:22-slim` 需能访问 Docker Hub，可配镜像加速器）。本地一键脚本（Windows/NAS 通用）：
+> 方式 A 完全自足：本机/内网构建，不依赖外网拉镜像（构建时基础镜像 `rust:1-bookworm` / `debian:bookworm-slim` 需能访问 Docker Hub，可配镜像加速器）。本地一键脚本（Windows/NAS 通用）：
 > ```bash
 > bash deploy-local.sh up      # 构建并启动（http://localhost:2626）
 > bash deploy-local.sh logs    # 查看日志
@@ -98,7 +98,7 @@ services:
     # Dpanel "更新" = restart，不加 pull_policy 不拉新镜像
     pull_policy: always
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/api/tools').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      test: ["CMD", "/usr/local/bin/tools-center", "--health"]
       interval: 30s
       timeout: 5s
       retries: 3

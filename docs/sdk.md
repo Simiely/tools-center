@@ -9,29 +9,34 @@
 ## 快速开始（自包含，不依赖平台目录）
 
 ```js
-// 工具入口 server.mjs：只读平台注入的环境变量，直接调 broker HTTP 接口
-const BASE = String(process.env.CAP_BROKER_URL || "").replace(/\/+$/, "");
-const TOKEN = String(process.env.CAP_TOKEN || "");
-const dir = process.env.CAP_STORAGE_DIR || null; // storage 声明时：工具专属数据目录；否则 null
+// 工具入口 server.py：只读平台注入的环境变量，直接调 broker HTTP 接口
+import json
+import os
+import urllib.request
 
-async function brokerCall(path, { method = "POST", body } = {}) {
-  if (!BASE || !TOKEN) throw new Error("能力运行时未注入（缺少 CAP_BROKER_URL / CAP_TOKEN）");
-  const r = await fetch(BASE + path, {
-    method,
-    headers: { Authorization: `Bearer ${TOKEN}`, ...(body !== undefined ? { "Content-Type": "application/json" } : {}) },
-    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-    signal: AbortSignal.timeout(30000),
-  });
-  const j = await r.json().catch(() => null);
-  if (!r.ok || !j || !j.ok) {
-    throw Object.assign(new Error((j && j.error) || `能力调用失败（HTTP ${r.status}）`), { code: (j && j.code) || "", status: r.status });
-  }
-  return j.result;
-}
+BASE = os.environ.get("CAP_BROKER_URL", "").rstrip("/")
+TOKEN = os.environ.get("CAP_TOKEN", "")
+STORAGE_DIR = os.environ.get("CAP_STORAGE_DIR") or None  # storage 声明时：工具专属数据目录；否则 None
 
-const catalog = await brokerCall("/catalog", { method: "GET" });                   // 统一能力目录（平台能力 + 其他工具只读数据源）
-const metrics = await brokerCall("/data/read", { body: { tool: "nas-performance", source: "metrics" } }); // 读取已部署工具 ai.read 数据源
-const page = await brokerCall("/browser/action", { body: { action: "open", url: "https://example.com" } }); // 受控浏览器动作（需管理员授权 browser:read / browser:interact）
+
+def broker_call(path, body=None, method=None):
+    if not BASE or not TOKEN:
+        raise RuntimeError("能力运行时未注入（缺少 CAP_BROKER_URL / CAP_TOKEN）")
+    data = None if body is None else json.dumps(body).encode("utf-8")
+    req = urllib.request.Request(
+        BASE + path,
+        data=data,
+        method=method or ("POST" if body is not None else "GET"),
+        headers={"Authorization": "Bearer " + TOKEN, **({"Content-Type": "application/json"} if body is not None else {})},
+    )
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.loads(r.read().decode("utf-8"))
+
+
+# 以下调用需按需放开（示例仅展示接口形状）：
+# catalog = broker_call("/catalog")                         # 统一能力目录（平台能力 + 其他工具只读数据源）
+# metrics = broker_call("/data/read", {"tool": "nas-performance", "source": "metrics"})
+# page = broker_call("/browser/action", {"action": "open", "url": "https://example.com"})
 ```
 
 以下 `capCatalog()` / `capReadData(tool, source)` / `capBrowser()` / `capStorageDir()` 仅为旧版过渡 SDK 的函数名，用于对照语义；新工具按上面方式直接调用等价 broker HTTP 接口即可。
@@ -89,8 +94,8 @@ broker 失败时 SDK 抛出 `Error`，附带 `code`（如 `unauthorized`、`toke
 {
   "id": "my-app",
   "name": "我的应用",
-  "runtime": "node",
-  "entry": "server.mjs",
+  "runtime": "python",
+  "entry": "server.py",
   "port": 8101,
   "capabilities": ["storage", "browser:read"],
   "ai": { "version": 1, "read": [{ "id": "summary", "title": "摘要", "path": "/api/summary", "format": "json" }] }

@@ -593,7 +593,7 @@ function openAddModal() {
         <label class="field"><span>图标</span><input id="addIcon" value="🔧" maxlength="8" placeholder="emoji 或图标 URL"></label>
         <label class="field"><span>端口（仅 app）</span><input id="addPort" placeholder="例如 8120" inputmode="numeric"></label>
         <label class="field full"><span>描述</span><input id="addDesc" placeholder="一句话描述"></label>
-        <label class="field full"><span>启动命令（仅 app，JSON 数组）</span><input id="addCmd" placeholder='["node","server.mjs"]' spellcheck="false"></label>
+        <label class="field full"><span>启动命令（仅 app，JSON 数组）</span><input id="addCmd" placeholder='["python3","server.py"]' spellcheck="false"></label>
         <label class="field full"><span>健康检查路径（仅 app）</span><input id="addHealth" placeholder="/health" spellcheck="false"></label>
       </div>
       <label class="field">
@@ -713,8 +713,8 @@ async function validateAddConfig() {
   const cmdVal = $("addCmd") ? $("addCmd").value.trim() : "";
   if (cmdVal) {
     let c;
-    try { c = JSON.parse(cmdVal); } catch { showValidateResult(false, "启动命令需为 JSON 数组，例如 [\"node\",\"server.mjs\"]"); return; }
-    if (!Array.isArray(c)) { showValidateResult(false, "启动命令需为 JSON 数组，例如 [\"node\",\"server.mjs\"]"); return; }
+    try { c = JSON.parse(cmdVal); } catch { showValidateResult(false, "启动命令需为 JSON 数组，例如 [\"python3\",\"server.py\"]"); return; }
+    if (!Array.isArray(c)) { showValidateResult(false, "启动命令需为 JSON 数组，例如 [\"python3\",\"server.py\"]"); return; }
     spec.cmd = c;
   }
   if (det.mode === "link") { spec.type = "link"; }
@@ -840,8 +840,8 @@ async function saveAdd() {
   const cmdVal = $("addCmd").value.trim();
   if (mode === "app" && cmdVal) {
     let c;
-    try { c = JSON.parse(cmdVal); } catch { toast("启动命令需为 JSON 数组，例如 [\"node\",\"server.mjs\"]", true); return; }
-    if (!Array.isArray(c)) { toast("启动命令需为 JSON 数组，例如 [\"node\",\"server.mjs\"]", true); return; }
+    try { c = JSON.parse(cmdVal); } catch { toast("启动命令需为 JSON 数组，例如 [\"python3\",\"server.py\"]", true); return; }
+    if (!Array.isArray(c)) { toast("启动命令需为 JSON 数组，例如 [\"python3\",\"server.py\"]", true); return; }
   }
   const portVal = $("addPort").value.trim();
   if (mode === "app" && portVal && (!/^\d+$/.test(portVal) || Number(portVal) < 1 || Number(portVal) > 65535)) {

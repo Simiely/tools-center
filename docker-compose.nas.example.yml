@@ -79,7 +79,7 @@ services:
     pull_policy: always
 
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/api/tools').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      test: ["CMD", "/usr/local/bin/tools-center", "--health"]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -117,7 +117,7 @@ services:
     restart: unless-stopped
     pull_policy: always
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8201/health').then(r=>r.json()).then(j=>process.exit(j.connected?0:1)).catch(()=>process.exit(1))"]
+      test: ["CMD", "/usr/local/bin/tc-browser-worker", "--health"]
       interval: 30s
       timeout: 5s
       retries: 3

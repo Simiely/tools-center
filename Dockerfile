@@ -7,13 +7,15 @@ COPY src ./src
 RUN cargo build --release --locked --bin tools-center
 
 # ---- 运行阶段 ----
-FROM node:22-bookworm-slim
+FROM debian:bookworm-slim
 
-# 平台本体已是 Rust 静态二进制；Node 仅作为被托管工具（templates/tool-template 与默认创建 app 工具）的运行时保留。
-# zip 解压 + Git 导入支持 + Python3/PyYAML（供 manifest.runtime=python 工具与看板 preflight 门禁使用）
+# 平台本体已是 Rust 静态二进制；被托管工具使用 Python 3（默认模板/在线示例）或 Rust 静态二进制（runtime=rust）。
+# 已移除 Node.js 运行时；zip 解压 + Git 导入支持 + Python3/PyYAML（供 manifest.runtime=python 工具与看板 preflight 门禁使用）
 # 国内网络:apt 源换清华镜像,避免 deb.debian.org 拉取极慢(可选:注释掉即用官方源)
 RUN sed -i 's|deb.debian.org|mirrors.tuna.tsinghua.edu.cn|g; s|security.debian.org|mirrors.tuna.tsinghua.edu.cn|g' /etc/apt/sources.list.d/debian.sources /etc/apt/sources.list 2>/dev/null || true \
- && apt-get update && apt-get install -y --no-install-recommends unzip git python3 python3-yaml openssh-client ca-certificates && rm -rf /var/lib/apt/lists/*
+ && apt-get update && apt-get install -y --no-install-recommends unzip git python3 python3-yaml openssh-client ca-certificates \
+ && rm -rf /var/lib/apt/lists/* \
+ && useradd --create-home --uid 10001 tcuser
 
 WORKDIR /app
 
@@ -34,7 +36,7 @@ EXPOSE 8080
 
 # 默认以非 root 运行(更安全);宿主挂载卷需要写权限时,
 # 在 compose/run 里用 user: root 覆盖(家庭内网部署的常见做法,见 docker-compose.yml)
-USER node
+USER tcuser
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
   CMD ["/usr/local/bin/tools-center", "--health"]

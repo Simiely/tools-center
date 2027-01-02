@@ -66,7 +66,7 @@ pub fn normalize_manifest(raw: Option<&Value>, fallback_id: &str) -> Manifest {
     let group = truthy_str(r.get("group")).unwrap_or_else(|| "其他".to_string());
     let icon = truthy_str(r.get("icon")).unwrap_or_else(|| "🧰".to_string());
     let hidden = r.get("hidden").map(truthy).unwrap_or(false);
-    let runtime = truthy_str(r.get("runtime")).unwrap_or_else(|| "node".to_string());
+    let runtime = truthy_str(r.get("runtime")).unwrap_or_else(|| "python".to_string());
     let capabilities = match r.get("capabilities") {
         Some(Value::Array(a)) => a.clone(),
         _ => vec![],
@@ -143,7 +143,7 @@ pub fn normalize_manifest(raw: Option<&Value>, fallback_id: &str) -> Manifest {
                 }
                 m.cmd = cmd;
             } else {
-                let run = if m.runtime == "node" { "node".to_string() } else { m.runtime.clone() };
+                let run = if m.runtime == "python" { "python3".to_string() } else { m.runtime.clone() };
                 let mut cmd = vec![run, entry];
                 if let Some(p) = port_arg {
                     cmd.push(p);
@@ -275,8 +275,8 @@ pub fn validate(spec: &Value) -> Vec<String> {
         }
         if has_runtime {
             let rt = obj.get("runtime").map(js_string).unwrap_or_default();
-            if !["node", "python", "deno", "bun", "rust"].contains(&rt.as_str()) {
-                errs.push(format!("runtime 仅支持 node/python/deno/bun/rust(当前: {})", rt));
+            if !["python", "rust"].contains(&rt.as_str()) {
+                errs.push(format!("runtime 仅支持 python/rust(当前: {})", rt));
             }
             if rt == "rust" && !has_entry {
                 errs.push("runtime=rust 需提供 entry(可执行文件相对路径)".to_string());

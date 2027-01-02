@@ -802,16 +802,39 @@ pub async fn deploy_ai_tool(args: &Value, ctx: &AiCtx) -> AppResult<Value> {
     }
     let mut files: Vec<(String, Vec<u8>)> = Vec::new();
     let mut entry = String::new();
+    let old_decl_pre = get_tool(&id).and_then(|t| read_decl(&t.dir));
+    let app_runtime = match args.get("runtime") {
+        Some(v) if truthy(v) => js_string(v),
+        _ => old_decl_pre
+            .as_ref()
+            .and_then(|d| d.get("runtime"))
+            .filter(|v| truthy(v))
+            .map(js_string)
+            .unwrap_or_else(|| "python".to_string()),
+    };
+    if type_ == "app" && !["python", "rust"].contains(&app_runtime.as_str()) {
+        return Err(AppError::bad_request("runtime 仅支持 python / rust"));
+    }
+    let runtime_c = app_runtime.clone();
     if type_ == "static" || type_ == "app" {
         files = normalize_file_list(args.get("files"))?;
         if type_ == "static" && !files.iter().any(|(rel, _)| rel == "index.html") {
             return Err(AppError::bad_request("static 型 files 必须包含站点根 index.html"));
         }
         if type_ == "app" {
+            let default_entry = if app_runtime == "python" { "server.py" } else { "" };
             let raw_entry = match args.get("entry") {
                 Some(v) if truthy(v) => js_string(v),
-                _ => "server.mjs".to_string(),
+                _ => old_decl_pre
+                    .as_ref()
+                    .and_then(|d| d.get("entry"))
+                    .filter(|v| truthy(v))
+                    .map(js_string)
+                    .unwrap_or_else(|| default_entry.to_string()),
             };
+            if raw_entry.trim().is_empty() {
+                return Err(AppError::bad_request("runtime=rust 需要提供 entry(可执行文件相对路径)"));
+            }
             entry = safe_rel_path(&raw_entry)?;
             if !files.iter().any(|(rel, _)| rel == &entry) {
                 return Err(AppError::bad_request(format!("app 型 files 必须包含入口文件 {}", entry)));
@@ -908,7 +931,7 @@ pub async fn deploy_ai_tool(args: &Value, ctx: &AiCtx) -> AppResult<Value> {
                         "icon".into(),
                         Value::String(first_truthy_str(&args_c, old_decl, "icon", "⚙️")),
                     );
-                    spec.insert("runtime".into(), Value::String("node".into()));
+                    spec.insert("runtime".into(), Value::String(runtime_c.clone()));
                     spec.insert("entry".into(), Value::String(entry_c.clone()));
                     spec.insert("port".into(), Value::from(port));
                     spec.insert("health".into(), Value::String(health));

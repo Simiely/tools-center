@@ -8,9 +8,9 @@
 ## 技术栈
 
 - Rust(stable,edition 2021),**单一 Cargo 工程双 bin**:`tools-center`(主服务)+ `tc-browser-worker`(受控浏览器 worker);平台侧不再使用 Node 运行时
-- 被托管工具运行时:Node.js(仅作为 `templates/*/server.mjs` 等 app 工具子进程运行时,由 Docker 运行镜像保留)、Python3 等
+- 被托管工具运行时:Python 3（默认模板/在线示例 `templates/tool-template/server.py`，`runtime:"python"` 映射为 `python3`）、Rust 静态二进制（`runtime:"rust"`，入口即可执行文件）；运行镜像已移除 Node.js
 - 前端:原生 HTML/CSS/JS,无框架;深色淡雅极简主题「雾墨」(样式在 `public/js/theme.css`:石墨青灰底 + 苔灰绿强调 `#a9c3b6`);入口 `public/index.html`,模块 `ui.js / api.js / tools.js / pages.js / app.js`;移动端底部 TabBar
-- 部署:单容器(Rust 多阶段构建,运行镜像 node:22-bookworm-slim 仅提供工具运行时),工具以子进程托管在同一容器内
+- 部署:单容器(Rust 多阶段构建,运行镜像 debian:bookworm-slim,包含 Python3/PyYAML/git/openssh-client,默认用户 tcuser),工具以子进程托管在同一容器内
 - 磁盘数据与接口字段保持与旧 JS 版兼容(`data/settings.json`、`data/ai-tokens.json`、`data/capability-grants.json`、备份 zip 等)
 
 ## 关键坑(摘要,详情见 @rules/常见坑.md)

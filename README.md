@@ -51,7 +51,7 @@ docker compose up -d           # http://localhost:2626
 | [`docs/capabilities/browser.md`](docs/capabilities/browser.md) | 工具作者/部署者 | **受控浏览器**（两档 scope、按 revision 授权、sidecar 与安全边界） |
 | [`docs/ROADMAP.md`](docs/ROADMAP.md) | 所有人 | **未来规划**:工具隔离、能力强制拦截、测试补强等已确认方向 |
 | [`docs/drag-drop.md`](docs/drag-drop.md) | 前端/未来的你 | **拖拽排序方案**:SortableJS 接入全记录 + 跟手调试踩坑(可复用) |
-| [`templates/tool-template/`](templates/tool-template/) | 工具作者 | **最小可运行 app 模板**(manifest + server.mjs + README) |
+| [`templates/tool-template/`](templates/tool-template/) | 工具作者 | **最小可运行 app 模板**(manifest + server.py + README) |
 | [`templates/static-template/`](templates/static-template/) | 工具作者 | **最小 static 站点模板**(manifest + site/index.html + README) |
 | [`AGENTS.md`](AGENTS.md) | AI / 未来的你 | 技术栈、关键坑、约定、常用命令 |
 | [`DEVELOPMENT.md`](DEVELOPMENT.md) | 开发者 | 项目概览、历史架构说明 |

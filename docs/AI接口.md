@@ -81,7 +81,8 @@
     { "path": "logo.png", "content": "<base64>", "encoding": "base64" }
   ],
   // app 专用：
-  "entry": "server.mjs",      // 默认 server.mjs
+  "runtime": "python",        // 默认 python；也支持 rust（需提供可执行文件 entry）
+  "entry": "server.py",       // python 默认 server.py；rust 必填（如 bin/my-tool）
   "health": "/health",        // 默认 /health
   "capabilities": ["storage", "browser:read"], // 可选：平台能力需求（仅 app）。storage / browser:read / browser:interact；browser 两档需管理员按 revision 另授权
   "ai": {                     // 可选：AI 只读数据源声明（v1 仅 app 型）
@@ -138,24 +139,43 @@
 
 ### app 约定
 
-- Node 22，入口默认 `server.mjs`，**必须监听 `127.0.0.1:process.argv[2]`**，提供健康检查 `GET /health` 返回 200（可在 deploy 时用 `health` 改路径）。
-- `files[].path` 相对工具根（如 `server.mjs`、`public/index.html`）。
+- Python 3（默认，镜像不包含 Node.js），入口默认 `server.py`，**必须监听 `127.0.0.1:sys.argv[1]`**，提供健康检查 `GET /health` 返回 200（可在 deploy 时用 `health` 改路径）；也支持 `runtime:"rust"` 直接执行入口二进制（端口作为 `argv[1]`）。
+- `files[].path` 相对工具根（如 `server.py`、`public/index.html`）。
 - 平台自动分配端口（8100–8199，覆盖已有工具保留旧端口），无需在文件里写死。
 - 数据写在工作目录的 `data/` 下（默认 `dataFiles: ["data/**"]`，覆盖升级会保留数据；存储管理也会把 `data/` 识别为数据列）。
 - 最小模板：
 
-```js
-// server.mjs
-import http from "node:http";
-const port = parseInt(process.argv[2] || "8100", 10);
-http.createServer((req, res) => {
-  if (req.url === "/health") {
-    res.writeHead(200, { "Content-Type": "application/json" });
-    return res.end(JSON.stringify({ ok: true }));
-  }
-  res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-  res.end("<!DOCTYPE html><html><body><h1>Hello</h1></body></html>");
-}).listen(port, "127.0.0.1", () => console.log("listening on " + port));
+```python
+# server.py
+import json
+import sys
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+port = int(sys.argv[1] if len(sys.argv) > 1 else "8100")
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path == "/health":
+            body = json.dumps({"ok": True}).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        body = b"<!DOCTYPE html><html><body><h1>Hello</h1></body></html>"
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, fmt, *args):
+        print(fmt % args, flush=True)
+
+
+ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()
 ```
 
 - 平台反代会为 app 的 HTML 响应注入 `window.__BASE__="/tool/<id>"`，页面内请求自己的接口可用 `__BASE__ + "/api/..."`（或相对路径）。

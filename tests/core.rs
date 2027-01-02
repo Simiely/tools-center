@@ -33,12 +33,14 @@ fn manifest_static_and_app_normalize() {
     assert_eq!(r["normalized"]["type"], "static");
     assert_eq!(r["normalized"]["port"], serde_json::Value::Null);
 
-    let a = json!({"id":"app-a","name":"应用","runtime":"node","entry":"server.js","port":8123,"capabilities":["storage"]});
+    let a = json!({"id":"app-a","name":"应用","runtime":"python","entry":"server.py","port":8123,"capabilities":["storage"]});
     let n = normalize_manifest(Some(&a), "fallback");
     assert_eq!(n.type_, "app");
-    assert_eq!(n.cmd, vec!["node".to_string(), "server.js".to_string(), "8123".to_string()]);
+    assert_eq!(n.cmd, vec!["python3".to_string(), "server.py".to_string(), "8123".to_string()]);
     assert_eq!(n.cap_strings(), vec!["storage".to_string()]);
     assert!(tools_center::manifest::validate(&a).is_empty());
+    let old_node = json!({"id":"old-node","name":"旧 Node 工具","runtime":"node","entry":"server.mjs","port":8124});
+    assert!(tools_center::manifest::validate(&old_node).iter().any(|e| e.contains("runtime 仅支持")));
 
     let link = json!({"id":"l-a","name":"链接","type":"link","url":"https://example.com"});
     let ln = normalize_manifest(Some(&link), "x");
@@ -70,7 +72,7 @@ fn manifest_validation_errors() {
     assert_eq!(r["ok"], false);
     assert!(r["normalized"].is_null());
 
-    let bad_caps = json!({"id":"a-b","name":"x","type":"app","cmd":["node","s.js"],"port":8101,"capabilities":["browser:read","root"]});
+    let bad_caps = json!({"id":"a-b","name":"x","type":"app","cmd":["python3","server.py"],"port":8101,"capabilities":["browser:read","root"]});
     let errs2 = tools_center::manifest::validate(&bad_caps);
     assert!(errs2.iter().any(|e| e.contains("root")));
 }

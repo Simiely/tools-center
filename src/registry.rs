@@ -330,19 +330,37 @@ pub fn validate_tool_dir(id: &str, dir: &Path, prefix: &str, check_port: bool) -
     Ok(norm)
 }
 
-// 自动生成的最小可运行示例(app 型在线添加的起点)
-const EXAMPLE_SERVER: &str = r#"// 自动生成的示例工具(可替换成你的代码)
-// 规则:监听 127.0.0.1:<端口>,提供一个 /health 健康检查。
-import http from "node:http";
+// 自动生成的最小可运行示例(app 型在线添加的起点，Python 标准库，镜像不依赖 Node)
+const EXAMPLE_SERVER: &str = r#"#!/usr/bin/env python3
+# 自动生成的示例工具(可替换成你的代码)
+# 规则:监听 127.0.0.1:<端口>,提供一个 /health 健康检查。
+import json
+import sys
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-const port = parseInt(process.argv[2] || "8100", 10);
+PORT = int(sys.argv[1] if len(sys.argv) > 1 else "8100")
 
-http.createServer((req, res) => {
-  res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
-  res.end(JSON.stringify({ ok: true, path: req.url, time: new Date().toISOString() }));
-}).listen(port, "127.0.0.1", () => {
-  console.log("example tool listening on :" + port);
-});
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        body = json.dumps(
+            {"ok": True, "path": self.path, "time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())},
+            ensure_ascii=False,
+        ).encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, fmt, *args):
+        print("%s - %s" % (self.address_string(), fmt % args), flush=True)
+
+
+if __name__ == "__main__":
+    print("example tool listening on :%d" % PORT, flush=True)
+    ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
 "#;
 
 /// 在线创建工具:先整体校验 → 建目录 + 写 tool.json → 重扫;任何失败清理新建目录
@@ -397,7 +415,7 @@ pub fn create_tool(spec: &Value) -> Result<ToolSpec, String> {
     let mut to_validate = eff.clone();
     if need_example {
         let port = eff.get("port").map(js_string).unwrap_or_default();
-        to_validate.insert("cmd".into(), json!(["node", "server.mjs", port]));
+        to_validate.insert("cmd".into(), json!(["python3", "server.py", port]));
     }
     let mut errs = validate(&Value::Object(to_validate.clone()));
     if type_ == "app" {
@@ -419,11 +437,11 @@ pub fn create_tool(spec: &Value) -> Result<ToolSpec, String> {
     }
     if need_example {
         let port = eff.get("port").map(js_string).unwrap_or_default();
-        if let Err(e) = fs::write(dir.join("server.mjs"), EXAMPLE_SERVER) {
+        if let Err(e) = fs::write(dir.join("server.py"), EXAMPLE_SERVER) {
             cleanup();
             return Err(e.to_string());
         }
-        eff.insert("cmd".into(), json!(["node", "server.mjs", port]));
+        eff.insert("cmd".into(), json!(["python3", "server.py", port]));
     }
     if type_ == "static" {
         let site = dir.join("site");
