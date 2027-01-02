@@ -430,16 +430,7 @@ const apiCaps = {
   },
 };
 
-/** UI 排序偏好:首页分组顺序 + 组内卡片顺序,拖动后自动保存(需密码,首次提示一次) */
+/** UI 排序偏好：首页只读取已保存的分组/卡片顺序，不再提供拖拽修改 */
 const apiUiOrder = {
   get: () => getJSON("/api/ui-order"),
-  save: async (order) => {
-    const j = await adminJson("/api/ui-order", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ order }),
-    });
-    if (!j.ok) throw new Error(j.error || "保存排序失败");
-    return j;
-  },
 };

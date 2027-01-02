@@ -16,7 +16,7 @@
 - **内置存储管理**:顶栏「存储」— 磁盘残留(幽灵目录/无效配置/解除托管)分类可视,勾选批量清理,一键恢复托管
 - **三种添加方式**:网页表单 / zip 上传(自动解压+炸弹防护) / Git 仓库导入;添加防重复提交
 - **数据安全**:内置本地备份 + WebDAV 云同步;管理员密码可选(空 = 无密码;**设置后所有管理/备份/日志/控制接口统一校验**,前端密码仅内存缓存不落盘)
-- **首页拖拽排序**:分组/卡片随意拖(组间排序、组内排序、跨组拖=改分组),FLIP 平滑动画 + 卡片跟手,顺序自动保存到 `data/ui-order.json`,刷新保持
+- **首页固定顺序**:分组/卡片按已保存顺序稳定展示,已移除拖拽排序,手机上下滑动查看卡片不会误触拖动
 - **轻量到底**:全 Rust 内核（主服务 + `tc-browser-worker` 均为 Rust 二进制，无平台侧 Node 运行时）、核心单容器（可选 `browser-worker` 受控浏览器 sidecar）、低资源占用;本机/Docker/NAS 三模式
 
 ## 快速开始
@@ -50,7 +50,7 @@ docker compose up -d           # http://localhost:2626
 | [`docs/sdk.md`](docs/sdk.md) | 工具作者 | **工具 SDK**（capCatalog/capReadData/capBrowser/capStorageDir 与运行时 broker） |
 | [`docs/capabilities/browser.md`](docs/capabilities/browser.md) | 工具作者/部署者 | **受控浏览器**（两档 scope、按 revision 授权、sidecar 与安全边界） |
 | [`docs/ROADMAP.md`](docs/ROADMAP.md) | 所有人 | **未来规划**:工具隔离、能力强制拦截、测试补强等已确认方向 |
-| [`docs/drag-drop.md`](docs/drag-drop.md) | 前端/未来的你 | **拖拽排序方案**:SortableJS 接入全记录 + 跟手调试踩坑(可复用) |
+| [`docs/drag-drop.md`](docs/drag-drop.md) | 前端/未来的你 | **历史记录**:旧版 SortableJS 拖拽方案（已移除，改为固定顺序展示） |
 | [`templates/tool-template/`](templates/tool-template/) | 工具作者 | **最小可运行 app 模板**(manifest + server.py + README) |
 | [`templates/static-template/`](templates/static-template/) | 工具作者 | **最小 static 站点模板**(manifest + site/index.html + README) |
 | [`AGENTS.md`](AGENTS.md) | AI / 未来的你 | 技术栈、关键坑、约定、常用命令 |

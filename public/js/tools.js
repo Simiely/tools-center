@@ -1,4 +1,4 @@
-// public/js/tools.js - 工具首页:分组/筛选/卡片/概览、拖拽排序、工具详情、添加工具、删除工具
+// public/js/tools.js - 工具首页:分组/筛选/卡片/概览、工具详情、添加工具、删除工具
 let tools = [];
 let uiOrder = { groupOrder: [], toolOrder: {} };
 let activeGroup = "all";
@@ -149,7 +149,6 @@ function toolCardHtml(t) {
     <div class="tool-meta">
       <span class="type-tag ${esc(t.type)}">${typeTagShort(t)}</span>
       ${caps}
-      <span class="drag-handle" title="拖动排序">⋮⋮</span>
     </div>
     <div class="tool-foot">
       <span class="dot ${toolDot(t)}"></span><span>${esc(toolStatusText(t))}</span>
@@ -186,7 +185,6 @@ function renderToolCards() {
     return `
     <section class="group-block span-${span}" data-group="${esc(g)}">
       <div class="group-head">
-        <span class="group-handle" title="拖动排序分组">⋮⋮</span>
         <h2>${esc(g)}<span class="count">${groups[g].length}</span></h2>
       </div>
       <div class="tool-grid">${cards.map(toolCardHtml).join("")}</div>
@@ -198,7 +196,6 @@ function renderToolCards() {
     html += `
     <section class="group-block span-2 platform-block" data-overview>
       <div class="group-head">
-        <span class="group-handle" style="visibility:hidden" aria-hidden="true">⋮⋮</span>
         <h2>平台概览</h2>
       </div>
       <div class="overview-card">
@@ -221,89 +218,7 @@ function renderToolCards() {
     </section>`;
   }
   box.innerHTML = html;
-  bindDnd();
   refreshOverview();
-}
-
-/* ---------- 拖拽排序(SortableJS) ---------- */
-let _saveOrderTimer = null;
-const sortables = [];
-function bindDnd() {
-  for (const s of sortables) { try { s.destroy(); } catch {} }
-  sortables.length = 0;
-  if (typeof Sortable === "undefined") return;
-  const mainEl = $("toolGroups");
-  if (!mainEl) return;
-  sortables.push(Sortable.create(mainEl, {
-    draggable: ".group-block",
-    handle: ".group-handle",
-    filter: ".platform-block",
-    animation: 100,
-    ghostClass: "s-ghost",
-    chosenClass: "s-chosen",
-    forceFallback: true,
-    fallbackClass: "s-fallback",
-    fallbackOnBody: true,
-    onEnd: () => {
-      const groups = [...mainEl.querySelectorAll(":scope > .group-block[data-group]")].map((s) => s.dataset.group);
-      if (!groups.length) return;
-      uiOrder.groupOrder = groups;
-      saveUiOrderDebounced();
-      renderGroupTabs();
-    },
-  }));
-  mainEl.querySelectorAll(".tool-grid").forEach((grid) => {
-    sortables.push(Sortable.create(grid, {
-      draggable: ".tool-card",
-      group: "tools",
-      animation: 100,
-      ghostClass: "s-ghost",
-      chosenClass: "s-chosen",
-      forceFallback: true,
-      fallbackClass: "s-fallback",
-      fallbackOnBody: true,
-      onUpdate: (evt) => {
-        const group = evt.to.closest(".group-block").dataset.group;
-        syncToolOrder(group);
-        saveUiOrderDebounced();
-      },
-      onAdd: async (evt) => {
-        const id = evt.item.dataset.id;
-        const toGroup = evt.to.closest(".group-block").dataset.group;
-        const fromGroup = evt.from.closest(".group-block").dataset.group;
-        try {
-          await apiToolMeta.update(id, { group: toGroup });
-        } catch (err) {
-          toast("移动失败：" + err.message, true);
-          await loadTools();
-          return;
-        }
-        const memTool = tools.find((x) => x.id === id);
-        if (memTool) memTool.group = toGroup;
-        if (fromGroup) syncToolOrder(fromGroup);
-        syncToolOrder(toGroup);
-        saveUiOrderNow();
-        renderGroupTabs();
-        renderCapFilterOptions();
-        updatePageMeta();
-      },
-    }));
-  });
-}
-function syncToolOrder(group) {
-  const grid = document.querySelector(`#toolGroups .group-block[data-group="${CSS.escape(group)}"] .tool-grid`);
-  if (!grid) return;
-  const ids = [...grid.querySelectorAll(":scope > .tool-card")].map((c) => c.dataset.id);
-  if (ids.length) uiOrder.toolOrder[group] = ids;
-  else delete uiOrder.toolOrder[group];
-}
-function saveUiOrderDebounced() {
-  clearTimeout(_saveOrderTimer);
-  _saveOrderTimer = setTimeout(saveUiOrderNow, 500);
-}
-function saveUiOrderNow() {
-  clearTimeout(_saveOrderTimer);
-  apiUiOrder.save(uiOrder).catch((e) => toast("顺序保存失败：" + e.message, true));
 }
 
 /* ---------- 工具数据加载 ---------- */
@@ -914,7 +829,6 @@ function specIdFromForm() {
       }
       const card = e.target.closest(".tool-card");
       if (card) {
-        if (e.target.closest(".drag-handle")) return;
         const t = tools.find((x) => x.id === card.dataset.id);
         if (t) openToolTarget(t);
       }

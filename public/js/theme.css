@@ -242,7 +242,6 @@ a { color: var(--accent); }
 .group-block.span-1 { grid-column: span 1; }
 .group-block.span-2 { grid-column: span 2; }
 .group-block.span-3 { grid-column: span 3; }
-.group-block.drag-over { background: rgba(169, 195, 182, .035); outline: 1px dashed var(--accent-border); outline-offset: 6px; }
 .group-head {
   display: flex; align-items: center; gap: 8px; margin: 0 0 11px 1px;
   padding-bottom: 8px; border-bottom: 1px solid var(--line);
@@ -255,11 +254,6 @@ a { color: var(--accent); }
   font-family: var(--mono); font-weight: 400; color: var(--text3); font-size: 9.5px;
 }
 .group-head .count::before { content: "· "; opacity: .65; }
-.group-handle {
-  cursor: grab; color: #4a5456; font-size: 11px; letter-spacing: -2px;
-  user-select: none; padding: 1px 2px; opacity: .55; transition: opacity .15s, color .15s;
-}
-.group-head:hover .group-handle { opacity: 1; color: var(--text2); }
 .tool-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; }
 .tool-card {
   background: var(--surface);
@@ -269,9 +263,6 @@ a { color: var(--accent); }
   transition: border-color .18s, background .18s;
 }
 .tool-card:hover { border-color: #374246; background: #171c1e; }
-.tool-card.dragging { opacity: .4; }
-.tool-card.drag-before { box-shadow: 0 -1px 0 var(--accent); }
-.tool-card.drag-after { box-shadow: 0 1px 0 var(--accent); }
 .tool-top { display: flex; align-items: flex-start; gap: 10px; }
 .tool-icon {
   width: 34px; height: 34px; border-radius: 0; background: transparent; border: 0;
@@ -314,11 +305,6 @@ a { color: var(--accent); }
   font-family: var(--mono); font-size: 9.5px; padding: 1px 6px; border-radius: 4px;
   background: transparent; color: var(--text3); border: 1px solid rgba(255, 255, 255, .075); white-space: nowrap;
 }
-.drag-handle {
-  margin-left: auto; cursor: grab; color: #414a4c; font-size: 11px; letter-spacing: -2px;
-  user-select: none; padding: 1px 2px; opacity: .55; transition: opacity .15s, color .15s;
-}
-.tool-card:hover .drag-handle { opacity: 1; color: var(--text3); }
 .tool-foot {
   display: flex; align-items: center; gap: 6px; margin-top: 9px; padding-top: 9px;
   border-top: 1px solid var(--line); font-size: 10px; color: var(--text3);
@@ -782,7 +768,6 @@ a { color: var(--accent); }
   .tool-grid { grid-template-columns: 1fr; gap: 10px; }
   .tool-card { min-height: 0; padding: 14px 14px 11px; }
   .tool-desc { min-height: 0; margin: 8px 0 9px; }
-  .drag-handle { display: none; }
   .page-footnote { margin-top: 14px; font-size: 10.5px; }
 
   /* 其他页面移动布局 */
@@ -875,8 +860,5 @@ a { color: var(--accent); }
 .validate-row .bad { color: var(--red); }
 .pass-prompt-mask { z-index: 150; }
 .mini-btn:disabled { opacity: .35; cursor: default; }
-.s-ghost { opacity: .32; }
-.s-chosen { opacity: .9; }
-.s-fallback { opacity: .9; box-shadow: 0 16px 40px rgba(0, 0, 0, .45); }
 .import-bar.err .bar i { background: var(--red); }
 .import-bar.err .import-top { color: var(--red); }

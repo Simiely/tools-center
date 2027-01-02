@@ -22,7 +22,7 @@
 5. NAS 部署记得 `PUID/PGID` + `TZ=Asia/Shanghai`(否则容器 root 写卷会 EACCES 权限错)
 6. **子路径挂载**:反代 HTML 自动注入 `window.__BASE__="/tool/<id>"`;`/tool/<id>` 无尾斜杠 301 到带斜杠(相对路径才正确)——改 proxy/server 时别破坏这两条
 7. **删除运行中工具**:必须先 stop 子进程再删目录(Windows EBUSY);新增页面工具需遵守「子路径挂载约定」(相对路径 + `__BASE__` 前缀)
-8. **拖拽排序(v0.13.1,SortableJS)**:引擎在 `public/js/vendor/sortable.min.js`(零依赖单文件,MIT,铁律唯一豁免口);改 `tools.js` 拖拽时记住——①被拖元素若有 `transition` 必须 `.s-fallback{transition:none!important}`(否则拖图慢半拍)②**不要给拖图加 scale**(与 Sortable 的 translate 定位叠加产生位移偏差)③平台概览块通过 `filter: ".platform-block"` 排除,不参与分组拖拽 ④拖后本地重渲染,不要调 `loadTools()`(防抖 POST 未发出,GET 会读到旧顺序弹回原位)。完整方案见 docs/drag-drop.md
+8. **拖拽排序已移除**:首页卡片与分组按已保存的 `data/ui-order.json` 顺序固定展示，不要再绑定 Sortable 或恢复拖拽把手；移动端需要顺畅纵向滑动，避免触屏拖动卡片。旧方案见 docs/drag-drop.md（历史记录）
 9. **安全基线(v0.20.0)**:出站请求统一走 `src/outbound.rs`（禁止裸请求抓用户 URL；worker 出站代理复用同一 IP 校验逻辑）；`/api/files` 旧 path/JSON 直写已 410；工具进程生命周期统一走 `manager.reconcile`（可重入锁）；zip 解压前先预检，恢复保留 `.pre-restore-*` 且扫描忽略；app 工具运行时只使用动态签发的 `CAP_TOKEN`/`CAP_BROKER_URL`（不继承平台密钥），`browser:read`/`browser:interact` 经独立 `browser-worker` sidecar 与 broker，不向工具暴露任意 CDP/eval；`allowPublicInternet` 默认 false，开启时公网免白名单但走本地出站代理校验并固定 IP，平台截图（`subject=platform`）永不放宽白名单；详见 `docs/security.md` 与 `rules/常见坑.md` 12-14
 
 ## 约定
